@@ -85,7 +85,7 @@ docs/                setup, regions, routing, development, data format
 ## Limits
 
 - Android only. The page would run in any browser, but GPS in the background, spoken turns and the downloads are done by the Android app.
-- One region per build. A big city is fine (Greater London is about 220 MB with the map). A whole country would be a lot to download.
+- One region per build. A big city is fine (Greater London is about 210 MB with the map). A whole country would be a lot to download.
 - There's no live traffic. How busy a road is comes from its kind (a main road, a side street) unless you add better numbers.
 - The route feedback after a ride ("too busy", "not my way") is kept on the phone and goes into the debug log you can share. Nothing learns from it by itself yet: change `taste.json` to act on it.
 

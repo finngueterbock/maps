@@ -41,7 +41,7 @@ The download is what the phone keeps. Rough sizes:
 | Area | Streets and paths | Download |
 |---|---|---|
 | Liechtenstein (the test region) | 53,000 street segments | 8 MB |
-| Greater London | 2 million street segments | 220 MB |
+| Greater London | 2 million street segments | 210 MB |
 
 About two thirds of it is the map tiles, and the rest the routing and search data. Cities of a million or two people come in at around 50 to 150 MB. A whole country would work in principle, but would take a long time to download and a lot of space; and the pipeline needs about 3 GB of memory for London, so something ten times bigger wouldn't build on GitHub's free runners.
 
