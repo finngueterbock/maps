@@ -1,0 +1,65 @@
+# Checks every push and pull request end to end on a small region (Liechtenstein): builds its data and tiles, runs the
+# router in Node, runs the page in a headless phone-sized browser, and builds the app.
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  PMTILES_VERSION: 1.31.2
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install -r pipeline/requirements.txt playwright
+          python -m playwright install --with-deps chromium
+          curl -fsSL "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP" pmtiles
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Data for the test region
+        run: |
+          python pipeline/build.py --region test/liechtenstein.json
+          tools/tiles.sh out/data
+          python tools/manifest.py out/data
+
+      - name: Router
+        run: node test/router.mjs out/data
+
+      - name: Page
+        run: |
+          python tools/serve.py --data out/data --port 8000 &
+          timeout 30 sh -c 'until curl -fs localhost:8000/ >/dev/null; do sleep 1; done'
+          python test/page.py http://localhost:8000
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: App
+        env:
+          MAPS_REPO: ${{ github.repository }}
+        run: cd android && ./gradlew --no-daemon -q assembleRelease
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maps-test-build
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7

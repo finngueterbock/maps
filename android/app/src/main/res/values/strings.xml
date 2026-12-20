@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sc_home">Home</string>
+    <string name="sc_home_long">Take me home</string>
+    <string name="sc_work">Work</string>
+    <string name="sc_work_long">Go to work</string>
+    <string name="sc_loop">Round trip</string>
+    <string name="sc_loop_long">Round trip, 45 min</string>
+</resources>

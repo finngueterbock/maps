@@ -1,0 +1,62 @@
+plugins { id 'com.android.application' }
+// Everything that differs between copies of the app comes from the environment, set by the GitHub workflow
+// (.github/workflows/build.yml) or by you for a local build. See docs/development.md.
+def env = { k, d = '' -> System.getenv(k) ?: d }
+def repo = env('MAPS_REPO')                                   // owner/name on GitHub: where the data and updates come from
+def dataUrl = env('MAPS_DATA_URL', repo ? "https://github.com/${repo}/releases/latest/download/" : '')
+android {
+    namespace 'maps.app'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId env('MAPS_APP_ID', 'local.maps.app')
+        minSdk 33
+        targetSdk 36
+        versionCode Integer.parseInt(env('MAPS_VERSION', '1'))
+        versionName 'build ' + env('MAPS_VERSION', '1')
+        buildConfigField 'String', 'DATA_URL', '"' + dataUrl + '"'
+        buildConfigField 'String', 'REPO', '"' + repo + '"'
+        manifestPlaceholders = [shareAuthority: env('MAPS_APP_ID', 'local.maps.app') + '.share']
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            // your own key keeps updates going on over each other; without one the build uses Android's debug key (see docs/setup.md)
+            if (env('MAPS_KEYSTORE')) {
+                storeFile file(env('MAPS_KEYSTORE'))
+                storePassword env('MAPS_STORE_PASS')
+                keyAlias env('MAPS_KEY_ALIAS', 'maps')
+                keyPassword env('MAPS_KEY_PASS', env('MAPS_STORE_PASS'))
+            }
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false; signingConfig env('MAPS_KEYSTORE') ? signingConfigs.release : signingConfigs.debug }
+    }
+    // the page, its libraries and fonts are already compressed where it matters; the map file must stay seekable
+    androidResources { noCompress += ['pmtiles', 'pbf', 'woff2', 'png'] }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+// the page goes in the app: web/ at the top of the repo, copied into the assets at build time
+tasks.register('copyWeb', Copy) {
+    from(rootProject.file('../web')) { exclude 'region.js' }
+    into layout.buildDirectory.dir('generated/web/web')
+}
+// which region the app is for, before it has downloaded any data: from the data build if there is one, else region.json
+tasks.register('regionInfo') {
+    def built = rootProject.file('../out/data/region.json'); def conf = rootProject.file('../region.json')
+    def out = layout.buildDirectory.file('generated/web/region.json')
+    inputs.files(conf); if (built.exists()) inputs.files(built); outputs.file(out)
+    doLast {
+        def text
+        if (built.exists()) text = built.text
+        else {
+            def r = new groovy.json.JsonSlurper().parse(conf); def b = r.bbox
+            text = groovy.json.JsonOutput.toJson([name: r.name, language: r.language ?: 'en', voice: r.voice ?: 'en-GB',
+                centre: b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [0, 51.5]])
+        }
+        out.get().asFile.text = text
+    }
+}
+android.sourceSets.main.assets.srcDirs += layout.buildDirectory.dir('generated/web')
+preBuild.dependsOn copyWeb, regionInfo

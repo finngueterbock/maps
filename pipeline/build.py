@@ -1,0 +1,95 @@
+"""Builds the data the phone needs for a region, from OpenStreetMap: the routing pack, the search pack, the bike share
+docks and a little file about the region. The map tiles are cut separately (tools/tiles.sh).
+
+    python pipeline/build.py                      # region.json and taste.json from the top of the repo, into out/data
+    python pipeline/build.py --pbf my.osm.pbf     # an extract you already have
+    python pipeline/build.py --region other.json --out somewhere
+
+Needs Python 3.10+, the packages in pipeline/requirements.txt, and osmium-tool if region.json has a bbox to cut to."""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np  # noqa: E402
+
+import costs  # noqa: E402
+import graph  # noqa: E402
+import pack  # noqa: E402
+import places  # noqa: E402
+from osm import Read  # noqa: E402
+from region import ROOT, Region, metres, taste  # noqa: E402
+from terrain import Heights  # noqa: E402
+
+T0 = time.time()
+
+
+def say(*a):
+    print(f'[{time.time() - T0:6.0f} s]', *a, flush=True)
+
+
+def download(url, path):
+    if os.path.exists(path): return path
+    say('downloading', url)
+    tmp = path + '.part'
+    with urllib.request.urlopen(url, timeout=120) as r, open(tmp, 'wb') as f: shutil.copyfileobj(r, f, 1 << 20)
+    os.replace(tmp, path); say('got', round(os.path.getsize(path) / 1e6), 'MB'); return path
+
+
+def clip(pbf, bbox, cache):
+    out = os.path.join(cache, 'clipped-' + '_'.join(f'{x:.4f}' for x in bbox) + '.osm.pbf')
+    if os.path.exists(out) and os.path.getmtime(out) > os.path.getmtime(pbf): return out
+    if not shutil.which('osmium'): raise SystemExit('region.json has a bbox, so osmium-tool is needed to cut the extract to it (apt install osmium-tool)')
+    say('cutting the extract to', bbox)
+    subprocess.run(['osmium', 'extract', '-b', ','.join(map(str, bbox)), '--strategy', 'smart', '-O', '-o', out, pbf], check=True)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--region', default=os.path.join(ROOT, 'region.json')); ap.add_argument('--taste', default=os.path.join(ROOT, 'taste.json'))
+    ap.add_argument('--out', default=os.path.join(ROOT, 'out', 'data')); ap.add_argument('--cache', default=os.path.join(ROOT, '.cache'))
+    ap.add_argument('--pbf', help='use this extract instead of downloading the one in region.json')
+    a = ap.parse_args()
+    R = Region(a.region); T = taste(a.taste); os.makedirs(a.cache, exist_ok=True); os.makedirs(a.out, exist_ok=True)
+    say('region', R.name)
+    pbf = a.pbf or download(R.extract, os.path.join(a.cache, os.path.basename(R.extract.split('?')[0]) or 'extract.osm.pbf'))
+    if R.bbox: pbf = clip(pbf, R.bbox, a.cache)
+
+    say('reading', os.path.basename(pbf))
+    o = Read(pbf, R.official)
+    say(f'{len(o.ways)} streets and paths, {len(o.rows)} places, {len(o.parks)} parks, {len(o.canals)} canals, {len(o.official)} ways on signed routes, {len(o.docks)} bike share docks')
+    if not o.ways: raise SystemExit('no streets found: is the extract or the bbox right?')
+    lats = [la for w in o.ways for _, la, _ in w[1][::8]]; lons = [lo for w in o.ways for _, _, lo in w[1][::8]]
+    bounds = R.bbox or [min(lons), min(lats), max(lons), max(lats)]
+
+    say('heights')
+    H = Heights(bounds, os.path.join(a.cache, 'terrain'))
+    if H.missing: say(f'  {H.missing} of {H.tiles} height tiles missing: hills there count as flat')
+
+    say('the street network')
+    G = graph.build(o, H); print(graph.summary(G), flush=True)
+    say('costs')
+    C = costs.Costs(G, o, T)
+    km = lambda m: round(float(G['len'][m].sum()) / 2000)
+    say(f"km: gravel {km(C.X['gravel'])}, canal paths {km(C.X['canal'])}, in parks {km(C.X['park'])}, unlit {km(C.X['dark'])}, signed routes {km(C.official)}, bus lanes {km(C.bus)}")
+    say('search')
+    P = places.rows(o, np.array(metres(float(np.mean(G['lat'])))))
+    say(len(P), 'places', places.counts(P))
+
+    for f in os.listdir(a.out):
+        if f.startswith(('route-', 'places-')) and f.endswith('.bin'): os.remove(os.path.join(a.out, f))
+    info = dict(route=pack.route(a.out, G, C, T, R.name), places=pack.places(a.out, P))
+    with open(os.path.join(a.out, 'pack.json'), 'w') as f: json.dump(info, f)
+    with open(os.path.join(a.out, 'docks.json'), 'w') as f: json.dump(sorted(set(o.docks)), f, separators=(',', ':'))
+    with open(os.path.join(a.out, 'region.json'), 'w') as f: json.dump(dict(R.for_app(bounds), built=info['route']['stamp']), f, indent=1)
+    say('done:', ', '.join(f"{k} {round(v['bytes'] / 1e6, 1)} MB" for k, v in info.items()))
+
+
+if __name__ == '__main__':
+    main()

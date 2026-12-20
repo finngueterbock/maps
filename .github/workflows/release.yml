@@ -1,0 +1,131 @@
+# Builds everything the app needs and publishes it as a GitHub release: the map data for the region in region.json,
+# and the app itself. Phones with the app download the data from the latest release, and update the app from it too.
+#
+# Run it from the Actions tab ("Release", then "Run workflow"). See docs/setup.md for the one-off signing key.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      data:
+        description: Map data
+        type: choice
+        options:
+          - build fresh from OpenStreetMap
+          - reuse the latest release's
+        default: build fresh from OpenStreetMap
+  # To refresh the map every month by itself, uncomment these two lines (the app picks up the new data and build on its own).
+  # schedule:
+  #   - cron: '23 4 1 * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  PMTILES_VERSION: 1.31.2
+  KEEP_RELEASES: 3
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.MAPS_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error title=No signing key::Add the MAPS_KEYSTORE_B64 and MAPS_STORE_PASS secrets first (tools/make-key.sh does it). See docs/setup.md. Without a fixed key, phones can't take updates."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/maps.jks"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Reuse the latest release's data
+        if: github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out/data
+          gh release download --repo "$GITHUB_REPOSITORY" --dir out/data --pattern '*.json' --pattern '*.bin' --pattern 'map.pmtiles'
+          rm -f out/data/version.json
+          ls -la out/data
+
+      - name: Tools for the data
+        if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install -r pipeline/requirements.txt
+          curl -fsSL "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP" pmtiles
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Keep the terrain tiles between runs
+        if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
+        uses: actions/cache@v4
+        with:
+          path: .cache/terrain
+          key: terrain-${{ hashFiles('region.json') }}
+
+      - name: Routing and search data
+        if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
+        run: python pipeline/build.py
+
+      - name: Map tiles
+        if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
+        run: tools/tiles.sh out/data
+
+      - name: Data list
+        if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
+        run: python tools/manifest.py out/data
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: The app
+        env:
+          MAPS_REPO: ${{ github.repository }}
+          MAPS_VERSION: ${{ github.run_number }}
+          MAPS_KEYSTORE: ${{ runner.temp }}/maps.jks
+          MAPS_STORE_PASS: ${{ secrets.MAPS_STORE_PASS }}
+        run: |
+          # an app id of its own for each fork, so two people's builds can sit on one phone: io.github.<owner>.maps
+          owner=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]/_/g; s/^\([0-9]\)/u\1/')
+          export MAPS_APP_ID="io.github.${owner}.maps"
+          echo "app id $MAPS_APP_ID, build $MAPS_VERSION"
+          cd android && ./gradlew --no-daemon -q assembleRelease
+          mkdir -p ../out/release
+          cp app/build/outputs/apk/release/app-release.apk ../out/release/maps.apk
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          N=${{ github.run_number }}
+          cp out/data/data.json out/data/*.bin out/data/pack.json out/data/docks.json out/data/region.json out/data/map.pmtiles out/release/
+          python3 -c "import hashlib,json,sys; print(json.dumps({'version': int(sys.argv[1]), 'sha256': hashlib.sha256(open('out/release/maps.apk','rb').read()).hexdigest()}))" "$N" > out/release/version.json
+          STAMP=$(python3 -c "import json; print(json.load(open('out/data/data.json'))['stamp'])")
+          REGION=$(python3 -c "import json; print(json.load(open('out/data/region.json'))['name'])")
+          SIZE=$(du -sm out/data | cut -f1)
+          printf 'The app (build %s) and the map data for %s, made %s (about %s MB).\n\nTo install: open this page on the phone and tap **maps.apk**. After that the app updates itself from here.\n' "$N" "$REGION" "$STAMP" "$SIZE" > "$RUNNER_TEMP/notes.md"
+          gh release create "build-$N" out/release/* --repo "$GITHUB_REPOSITORY" --title "Build $N, $REGION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+
+      - name: Tidy old releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,createdAt --jq 'sort_by(.createdAt) | reverse | .[(env.KEEP_RELEASES | tonumber):] | .[].tagName' |
+            while read -r tag; do echo "removing $tag"; gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes; done

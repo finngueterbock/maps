@@ -1,0 +1,12 @@
+{
+  "_about": "The one file to change for your own city. See docs/regions.md for how to pick an extract and a box.",
+  "name": "London",
+  "extract": "https://download.geofabrik.de/europe/united-kingdom/england/greater-london-latest.osm.pbf",
+  "_bbox": "Optional: [west, south, east, north] in degrees, to cut the extract down to. null uses the whole extract.",
+  "bbox": null,
+  "language": "en",
+  "voice": "en-GB",
+  "_official_routes": "Optional: a regular expression for the signed cycle routes that should count as the best kind of street (matched against a route's ref, name and network).",
+  "official_routes": "^(C|Q|CS)\\d+[A-Z]?$|Cycleway|Quietway|Superhighway",
+  "tiles_maxzoom": 15
+}

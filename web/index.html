@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0f0c1d">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src blob: 'self'; connect-src 'self' data: blob:; base-uri 'none'">
+<title>maps</title>
+<script src="boot.js"></script>
+<link rel="stylesheet" href="/vendor/maplibre-gl.css">
+<link rel="stylesheet" href="maps.css">
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+
+<!-- the dock: search and quick places, at the bottom where your thumb is -->
+<section id="dock" class="glass dock">
+  <div id="dock-grip" class="dock-grip" role="button" tabindex="0" aria-label="More: round trips, your rides, saved places"><i></i></div>
+  <div class="dock-row">
+    <button type="button" id="where" class="search"><svg class="ic"><use href="#i-search"/></svg><span id="where-text">Where to?</span></button>
+    <button type="button" id="gear" class="round flat" aria-label="Settings"><svg class="ic"><use href="#i-tune"/></svg></button>
+  </div>
+  <nav id="quick" class="quick" aria-label="Quick places"></nav>
+  <div id="more" class="more" hidden>
+    <section class="more-sec"><h3>Round trip from here</h3><p class="more-sub" id="loop-sub">Back where you started, in about</p>
+      <div class="row chips loop-mins" id="loop-mins"><button type="button" data-m="30">30 min</button><button type="button" data-m="45">45 min</button><button type="button" data-m="60">1 hr</button><button type="button" data-m="90">1½ hr</button></div></section>
+    <section class="more-sec" id="rr-sec" hidden><h3>Recent rides<button type="button" id="rr-all" class="more-link">See all</button></h3><ul id="rr-list" class="plist"></ul></section>
+    <section class="more-sec"><button type="button" id="more-places" class="pill ghost wide">Your saved places</button></section>
+  </div>
+</section>
+<svg class="sprite" aria-hidden="true"><symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol><symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></symbol><symbol id="i-work" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7M3 12.5h18"/></symbol><symbol id="i-family" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.5-9-9.3A4.7 4.7 0 0 1 12 7.6a4.7 4.7 0 0 1 9 3.1C19.5 15.5 12 20 12 20Z"/></symbol><symbol id="i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M15.5 4.8a3.4 3.4 0 0 1 0 6.4M18 14.3a6.2 6.2 0 0 1 3.2 5.7"/></symbol><symbol id="i-pub" viewBox="0 0 24 24"><path d="M6 9h10v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9Z"/><path d="M16 11.5h1.8a2.2 2.2 0 0 1 2.2 2.2v1.6a2.2 2.2 0 0 1-2.2 2.2H16"/><path d="M5.5 9a2.8 2.8 0 0 1 3-4.2 3 3 0 0 1 5.2-.3A2.6 2.6 0 0 1 16.5 9"/></symbol><symbol id="i-food" viewBox="0 0 24 24"><path d="M4 10h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6v-4Z"/><path d="M17 11.5h1.3a2.5 2.5 0 0 1 0 5H16.6M8 3.5v3M12.5 3.5v3"/></symbol><symbol id="i-sport" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6c3.3 3.3 3.3 8.7 0 12M18 6c-3.3 3.3-3.3 8.7 0 12"/></symbol><symbol id="i-outdoors" viewBox="0 0 24 24"><path d="M12 21v-5"/><path d="M12 3 6.5 10.5h3L5 16h14l-4.5-5.5h3L12 3Z"/></symbol><symbol id="i-culture" viewBox="0 0 24 24"><path d="M3 7.5h18v3a2 2 0 0 0 0 3v3H3v-3a2 2 0 0 0 0-3v-3Z"/><path d="M14 7.5v9" stroke-dasharray="2 2.2"/></symbol><symbol id="i-shops" viewBox="0 0 24 24"><path d="M5 8.5h14l-1 12H6l-1-12Z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/></symbol><symbol id="i-travel" viewBox="0 0 24 24"><rect x="5.5" y="3" width="13" height="14" rx="3"/><path d="M5.5 10.5h13M8.5 21l2-4M15.5 21l-2-4"/><path d="M9 13.8h.01M15 13.8h.01" stroke-width="3"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="i-street" viewBox="0 0 24 24"><path d="M7 21 10 3M17 21 14 3M12 6.5v1.5M12 11v2M12 16v2"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol><symbol id="i-area" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2-6-2Z"/><path d="M9 4.5v13M15 6.5v13"/></symbol><symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5"/></symbol><symbol id="i-locate" viewBox="0 0 24 24"><path d="M3.5 11 20.5 3.5 13 20.5l-1.9-7.6L3.5 11Z"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5M3 16.5l9 5 9-5"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M7.5 4v16M7.5 4 4 7.5M7.5 4 11 7.5M16.5 20V4m0 16L13 16.5m3.5 3.5 3.5-3.5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-other" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="3"/></symbol></svg>
+<div id="rec" class="glass pill" hidden><i class="dot-live"></i><span id="rec-text">REC</span><button type="button" id="rec-stop">Stop</button></div>
+<button type="button" id="update" class="pill go" hidden>New version of maps · tap to install</button>
+
+<!-- right-hand buttons -->
+<nav id="side">
+  <button type="button" id="north" class="glass round" aria-label="North up" hidden><svg viewBox="0 0 24 24" class="needle"><path d="M12 2.5 16 12h-8Z" fill="#ff3b5c"/><path d="M12 21.5 8 12h8Z" fill="currentColor" opacity=".45"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></button>
+  <button type="button" id="locate" class="glass round" aria-label="Where am I"><svg class="ic"><use href="#i-locate"/></svg></button>
+  <button type="button" id="layers" class="glass round" aria-label="Your streets"><svg class="ic"><use href="#i-layers"/></svg></button>
+  <button type="button" id="record" class="glass round rec" aria-label="Record a ride"><i></i></button>
+</nav>
+
+<!-- search: from, to, and what matches -->
+<section id="find" class="panel" hidden>
+  <div class="find-head">
+    <button type="button" id="find-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+    <div class="ends">
+      <label class="end"><i class="dot a"></i><input id="from" type="search" placeholder="My location" autocomplete="off" enterkeyhint="search"></label>
+      <label class="end"><i class="dot b"></i><input id="to" type="search" placeholder="Where to?" autocomplete="off" enterkeyhint="search"></label>
+    </div>
+    <button type="button" id="swap" class="round flat" aria-label="Swap"><svg class="ic"><use href="#i-swap"/></svg></button>
+  </div>
+  <div class="find-tools"><button type="button" id="on-map" class="pill ghost small"><svg class="ic"><use href="#i-pin"/></svg>Choose on map</button><button type="button" id="find-saved" class="pill ghost small"><svg class="ic"><use href="#i-star"/></svg>Saved places</button></div>
+  <ul id="hits"></ul>
+</section>
+
+<!-- the plan: how, what for, the options, go -->
+<section id="sheet" class="glass sheet" hidden>
+  <div class="grab" id="grab"><i></i></div>
+  <button type="button" id="sheet-x" class="round flat sheet-x" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button>
+  <div id="trip" class="trip">
+    <div class="trip-ends" id="trip-ends"></div>
+    <div class="trip-side"><button type="button" id="trip-swap" class="round flat" aria-label="Swap start and end"><svg class="ic"><use href="#i-swap"/></svg></button><button type="button" id="trip-save" class="round flat" aria-label="Save this place"><svg class="ic"><use href="#i-star"/></svg></button></div>
+  </div>
+  <div class="row how-row">
+    <div class="seg" id="modes"><button type="button" data-mode="fixie">Bike</button><button type="button" data-mode="ebike">E-bike</button><button type="button" data-mode="walk">Walk</button></div>
+    <button type="button" id="style" class="style-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Kind of route"><span id="style-name">Usual</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+  </div>
+  <div id="budget" class="budget" hidden>
+    <div class="budget-top"><label for="budget-r" id="budget-text">Up to <b>10 min</b> longer</label><span id="budget-gain"></span></div>
+    <input type="range" id="budget-r" min="0" max="7" step="1" value="2" aria-describedby="budget-gain">
+    <div class="budget-ends" aria-hidden="true"><span>a little</span><span>an adventure</span></div>
+  </div>
+  <div id="bay-note" class="bay-note" hidden><i>P</i><span></span></div>
+  <div id="cards" class="cards"></div>
+  <div class="row go-row">
+    <button type="button" id="go" class="pill go big">Go</button>
+    <button type="button" id="nope" class="pill ghost">None of these</button>
+  </div>
+</section>
+<div id="goals" class="glass style-menu" role="menu" hidden>
+  <button type="button" role="menuitemradio" data-goal="usual"><b>Usual</b><span>Quiet streets and bike lanes, lit after dark</span></button>
+  <button type="button" role="menuitemradio" data-goal="new"><b>New streets</b><span>Ones you haven't been down yet</span></button>
+  <button type="button" role="menuitemradio" data-goal="parks"><b>Green &amp; scenic</b><span>Parks, trees and quiet streets</span></button>
+</div>
+
+<!-- navigating -->
+<section id="hud" hidden>
+  <div id="turn" class="glass turn">
+    <svg id="arrow" viewBox="0 0 48 48"><path d="M24 6 12 20h8v22h8V20h8L24 6Z"/></svg>
+    <div class="turn-words"><b id="turn-dist">—</b><span id="turn-name"></span><small id="turn-then"></small></div>
+  </div>
+  <button type="button" id="recentre" class="glass pill" hidden>Recentre</button>
+  <!-- the trip bar: drag it up for the trip so far and the options, down to put them away -->
+  <!-- your speed: a glowing dial just above the trip bar, clear of the corner -->
+  <div id="speed" class="glass speed"><b id="nav-speed">—</b><small>km/h</small></div>
+  <div id="navclip" class="navclip">
+    <div id="navsheet" class="glass navsheet">
+      <div id="navbar" class="navbar"><i class="nav-grip"></i>
+        <div class="nb-main"><b id="nav-eta">—</b><div class="nb-sub"><em id="nav-left">—</em> min<i>·</i><em id="nav-km">—</em> km</div></div>
+      </div>
+      <div id="navmore" class="navmore">
+        <div class="nm-trip"><div><b id="nm-time">0:00</b><small>riding</small></div><div><b id="nm-dist">0.0</b><small>km done</small></div><div><b id="nm-avg">—</b><small>km/h avg</small></div></div>
+        <div class="nm-row">
+          <button type="button" id="nm-theme" class="nm-btn"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="moon" d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></svg><span>Night</span></button>
+          <button type="button" id="nm-lite" class="nm-btn"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M22 10.5v3"/><path class="bolt" d="M11.5 9 9 12.5h3.5L10 15"/></svg><span>Lite</span></button>
+          <button type="button" id="nm-set" class="nm-btn"><svg class="ic"><use href="#i-tune"/></svg><span>Settings</span></button>
+        </div>
+        <p class="nm-sec">From here</p>
+        <div class="nm-row two">
+          <button type="button" id="nm-fast" class="pill ghost">Quickest way</button>
+          <button type="button" id="nm-best" class="pill ghost">Best for you</button>
+        </div>
+        <button type="button" id="nm-skip" class="pill ghost wide" hidden>Skip the next stop</button>
+        <button type="button" id="nm-bad" class="pill ghost wide">Note a bad bit of road here</button>
+        <button type="button" id="nav-end" class="pill wide end">End trip</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- after a ride or walk -->
+<section id="done" class="glass sheet" hidden>
+  <div class="grab"><i></i></div>
+  <h2 class="title" id="done-title">Nice one</h2>
+  <div class="stats" id="done-stats"></div>
+  <p class="lede" id="done-match"></p>
+  <div id="done-new" class="new-box" hidden><b id="new-m"></b><span id="new-names"></span></div>
+  <div id="ask-route">
+    <p class="label">How was the route?</p>
+    <div class="row chips" id="verdict"><button type="button" data-v="great">Spot on</button><button type="button" data-v="ok">Fine</button><button type="button" data-v="not">Not my way</button></div>
+    <div class="row chips small" id="reasons"><button type="button" data-r="busy">Too busy</button><button type="button" data-r="slow">Too slow</button><button type="button" data-r="hills">Hills</button><button type="button" data-r="dark">Too dark</button><button type="button" data-r="turns">Fiddly turns</button><button type="button" data-r="better">I know a better way</button><button type="button" data-r="time">Time was off</button></div>
+    <textarea id="note" rows="2" placeholder="Anything else? Which way would you have gone?"></textarea>
+  </div>
+  <div class="row"><button type="button" id="done-send" class="pill go big">Save</button><button type="button" id="done-skip" class="pill ghost">Skip</button></div>
+</section>
+
+<!-- settings -->
+<section id="settings" class="panel" hidden>
+  <div class="find-head"><button type="button" id="set-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title">Settings</h2></div>
+  <div class="set-list">
+    <p class="sec">Routes</p>
+    <div class="set"><span>Hills<small>Avoid: a longer way round to skip a climb</small></span><div class="seg" id="hills"><button type="button" data-v="normal">Usual</button><button type="button" data-v="avoid">Avoid</button></div></div>
+    <div class="set"><span>Lit streets<small>Keep to streetlights and out of dark parks. Auto: after sunset</small></span><div class="seg" id="night"><button type="button" data-v="auto">Auto</button><button type="button" data-v="on">Always</button><button type="button" data-v="off">Never</button></div></div>
+    <label class="set"><span>Ignore quiet one-ways<small>Ride the wrong way along quiet one-way streets when it's worth it</small></span><input type="checkbox" id="oneway"></label>
+    <p class="sec">Riding</p>
+    <label class="set"><span>Voice<small>Spoken turns</small></span><input type="checkbox" id="voice"></label>
+    <label class="set"><span>Buzz before turns<small>On walks, for the phone in your pocket. Two for left, three for right</small></span><input type="checkbox" id="buzz"></label>
+    <label class="set"><span>3D when navigating</span><input type="checkbox" id="d3"></label>
+    <label class="set"><span>Floating map<small>While guiding, swipe home and the map carries on in a small window</small></span><input type="checkbox" id="float"></label>
+    <label class="set"><span>Lite mode<small>Saves battery: true black screen, as dim as it goes after dark (a little brighter for each turn), GPS every few seconds, flat map. Comes on by itself with battery saver</small></span><input type="checkbox" id="lite"></label>
+    <p class="sec">Map</p>
+    <div class="set"><span>Look</span><div class="seg" id="theme"><button type="button" data-t="auto">Auto</button><button type="button" data-t="dark">Night</button><button type="button" data-t="light">Day</button></div></div>
+    <label class="set"><span>Show your streets<small>Everywhere you've ridden or walked</small></span><input type="checkbox" id="streets"></label>
+    <div class="set"><span>Map data<small id="data-text"></small></span><button type="button" id="data-get" class="pill ghost">Check</button></div>
+    <p class="sec">Places</p>
+    <div class="set"><span>Your rides<small>Recorded in the app, with your best times</small></span><button type="button" id="rides-open" class="pill ghost">Open</button></div>
+    <div class="set"><span>Saved places<small id="saved-text"></small></span><button type="button" id="saved-open" class="pill ghost">Edit</button></div>
+    <div class="set"><span>Recent searches<small id="recent-text"></small></span><button type="button" id="recent-clear" class="pill ghost">Clear</button></div>
+    <p class="sec">Phone</p>
+    <div class="set"><span>Permissions<small id="perm-text"></small></span><button type="button" id="perm" class="pill ghost">Check</button></div>
+    <div class="set"><span>Updates<small id="upd-text"></small></span><button type="button" id="upd-btn" class="pill ghost">Check</button></div>
+    <div class="set"><span>Debug log<small id="dbg-text">Everything the app does is logged, on the phone only. Share it to report a problem</small></span><button type="button" id="send-log" class="pill ghost">Share</button></div>
+    <p class="lede" id="version"></p>
+  </div>
+</section>
+
+<div id="pin" class="glass pin-pop" hidden><div class="pin-head"><div><b id="pin-name">Dropped pin</b><small id="pin-sub"></small></div><button type="button" id="pin-x" class="round flat" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div><div class="row"><button type="button" id="pin-stop" class="pill go" hidden>Add stop</button><button type="button" id="pin-to" class="pill go">Go here</button><button type="button" id="pin-from" class="pill ghost">From here</button><button type="button" id="pin-save" class="pill ghost">Save</button></div></div>
+<div id="crosshair" hidden><i></i></div>
+<section id="nope-card" class="glass choose-card nope-card" hidden>
+  <small>None of these</small>
+  <b>What's wrong with them?</b>
+  <div class="row chips small" id="nope-why"><button type="button" data-r="busy">Too busy</button><button type="button" data-r="slow">Too slow</button><button type="button" data-r="hills">Too hilly</button><button type="button" data-r="dark">Too dark</button><button type="button" data-r="turns">Fiddly turns</button><button type="button" data-r="better">I know a better way</button></div>
+  <textarea id="nope-note" rows="2" placeholder="Which way would you go? Streets in order"></textarea>
+  <div class="row"><button type="button" id="nope-x" class="pill ghost">Cancel</button><button type="button" id="nope-send" class="pill go">Send</button></div>
+</section>
+<section id="choosing" class="glass choose-card" hidden>
+  <small id="choosing-what">Where you're going</small>
+  <b id="choosing-name">…</b>
+  <span class="choose-hint">Move the map to put the pin on the spot</span>
+  <div class="row"><button type="button" id="choosing-x" class="pill ghost">Cancel</button><button type="button" id="choosing-ok" class="pill go">Go here</button></div>
+</section>
+
+<!-- your saved places -->
+<section id="rides" class="panel" hidden>
+  <div class="find-head"><button type="button" id="rides-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title">Your rides</h2></div>
+  <p class="lede">Rides and walks recorded in the app. Tap one to see it on the map.</p>
+  <ul id="rides-list" class="plist"></ul>
+</section>
+<section id="places" class="panel" hidden>
+  <div class="find-head"><button type="button" id="places-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title">Saved places</h2><button type="button" id="places-add" class="pill go small"><svg class="ic"><use href="#i-plus"/></svg>Add</button></div>
+  <p class="lede">Kept on this phone. Home and Work also go on the app icon: hold it.</p>
+  <ul id="places-list" class="plist"></ul>
+</section>
+<section id="place-edit" class="panel" hidden>
+  <div class="find-head"><button type="button" id="pe-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title" id="pe-title">Save place</h2></div>
+  <label class="end"><input id="pe-name" type="text" placeholder="Name" autocomplete="off" maxlength="80"></label>
+  <p class="label">What is it</p>
+  <div class="row chips" id="pe-cats"></div>
+  <p class="lede" id="pe-where"></p>
+  <div class="row"><button type="button" id="pe-save" class="pill go big">Save</button><button type="button" id="pe-go" class="pill ghost">Go here</button><button type="button" id="pe-del" class="pill ghost">Remove</button></div>
+</section>
+<!-- the first time: the map data for the region, as one download -->
+<section id="welcome" class="glass welcome" hidden>
+  <img src="/icon.png" alt="" class="wel-icon" width="72" height="72">
+  <h2 class="title">maps for <span id="wel-name"></span></h2>
+  <p class="lede" id="wel-text"></p>
+  <div class="wel-track" hidden><i id="wel-bar"></i></div>
+  <button type="button" id="wel-get" class="pill go big">Download the map</button>
+</section>
+<div id="toast" role="status" hidden></div>
+
+<script src="/vendor/maplibre-gl.js"></script>
+<script src="/vendor/pmtiles.js"></script>
+<script src="/vendor/basemaps.js"></script>
+<script src="/region.js"></script>
+<script src="maps.js"></script>
+</body>
+</html>

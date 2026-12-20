@@ -1,0 +1,439 @@
+/* maps: routing and search on the phone. Runs in a worker, on the packs made by pipeline/ (see docs/data-format.md):
+   the street network with a cost for every street in each direction, and the search index. Plans "Best for you",
+   Fastest, Shortest and another way or two, round trips, and the streets you've been down; search covers streets,
+   places, postcodes and the addresses OpenStreetMap has. */
+'use strict';
+const D2R = Math.PI / 180;
+const F16 = (() => { const t = new Float32Array(65536); for (let i = 0; i < 65536; i++) { const s = i >> 15 ? -1 : 1; const e = (i >> 10) & 31; const f = i & 1023; t[i] = e === 0 ? s * (f / 1024) * 2 ** -14 : e === 31 ? (f ? NaN : s * Infinity) : s * (1 + f / 1024) * 2 ** (e - 15); } return t; })();
+const TYPES = { '<i4': Int32Array, '<u4': Uint32Array, '<i2': Int16Array, '<u2': Uint16Array, '|u1': Uint8Array, '|i1': Int8Array, '<f4': Float32Array, '<f2': Uint16Array };
+function unpack(buf) {
+  const n = new DataView(buf).getUint32(0, true); const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))); const base = 4 + n; const A = {};
+  for (const [name, dt, off, cnt] of head.arrays) A[name] = new TYPES[dt](buf, base + off, cnt);
+  return { head, A };
+}
+let RT = null; let PL = null;
+let KX = 0.0692; let KY = 0.111195;     // metres per millionth of a degree of longitude and latitude, set from the pack
+
+/* ---------- the street map ---------- */
+function loadRoute(buf) {
+  const { head, A } = unpack(buf); const N = head.nodes; const E = head.edges;
+  const r = { head, ...A, N, E, dist: new Float64Array(E), prev: new Int32Array(E), seen: new Uint32Array(E), done: new Uint32Array(E), gen: 0, low: {} };
+  // where to start and end: the nearest junction on the main network, found through a grid of cells about 450 m across
+  r.grid = new Map(); const cell = (la, lo) => `${Math.floor(la / 4000)},${Math.floor(lo / 6000)}`;
+  for (let i = 0; i < N; i++) { if (!r.flag[i]) continue; const k = cell(r.lat[i], r.lon[i]); let c = r.grid.get(k); if (!c) r.grid.set(k, (c = [])); c.push(i); }
+  r.cell = cell; RT = r; KX = (111195 * Math.cos((head.lat0 || 51.5) * D2R)) / 1e6; KY = 0.111195;
+  r.mul = new Float32Array(E).fill(1);     // a multiplier on each edge's cost, for "another way" and round trips
+  r.been = new Uint8Array(head.shapes);     // the streets you've been down: none until the page sends your tracks
+  return { nodes: N, edges: E, stamp: head.stamp };
+}
+const lat = (i) => RT.lat[i] / 1e6; const lon = (i) => RT.lon[i] / 1e6;
+function edgeU(e) { let lo = 0; let hi = RT.N; while (lo < hi) { const m = (lo + hi) >> 1; if (RT.ptr[m + 1] <= e) lo = m + 1; else hi = m; } return lo; }
+function snap(la, lo, bit) {
+  const r = RT; const a = Math.round(la * 1e6); const o = Math.round(lo * 1e6); const ci = Math.floor(a / 4000); const cj = Math.floor(o / 6000); let best = -1; let bd = Infinity;
+  for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) {
+    const c = r.grid.get(`${ci + di},${cj + dj}`); if (!c) continue;
+    for (const i of c) { if (!(r.flag[i] & bit)) continue; const dy = (r.lat[i] - a) * KY; const dx = (r.lon[i] - o) * KX; const d = dy * dy + dx * dx; if (d < bd) { bd = d; best = i; } }
+  }
+  return { node: best, metres: Math.sqrt(bd) };
+}
+// the cheapest way from junction a to junction b, by edges (so turns can be charged)
+const HEAP = { f: new Float64Array(1 << 16), d: new Float64Array(1 << 16), e: new Int32Array(1 << 16), n: 0 };
+function hpush(f, d, e) {
+  if (HEAP.n === HEAP.f.length) { for (const k of ['f', 'd', 'e']) { const x = new HEAP[k].constructor(HEAP.n * 2); x.set(HEAP[k]); HEAP[k] = x; } }
+  let i = HEAP.n++; while (i > 0) { const p = (i - 1) >> 1; if (HEAP.f[p] <= f) break; HEAP.f[i] = HEAP.f[p]; HEAP.d[i] = HEAP.d[p]; HEAP.e[i] = HEAP.e[p]; i = p; }
+  HEAP.f[i] = f; HEAP.d[i] = d; HEAP.e[i] = e;
+}
+function hpop() {
+  const top = [HEAP.f[0], HEAP.d[0], HEAP.e[0]]; const n = --HEAP.n; const f = HEAP.f[n]; const d = HEAP.d[n]; const e = HEAP.e[n]; let i = 0;
+  while (true) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && HEAP.f[c + 1] < HEAP.f[c]) c++; if (HEAP.f[c] >= f) break; HEAP.f[i] = HEAP.f[c]; HEAP.d[i] = HEAP.d[c]; HEAP.e[i] = HEAP.e[c]; i = c; }
+  HEAP.f[i] = f; HEAP.d[i] = d; HEAP.e[i] = e; return top;
+}
+const deg = (b) => (b * 360) / 256;
+function search(src, dst, cost, turn) {
+  const r = RT; const gen = ++r.gen; HEAP.n = 0; const low = cost.floor * 0.995; const done = r.done;
+  const la2 = lat(dst); const lo2 = lon(dst); const k = Math.cos(la2 * D2R);
+  const h = (x) => 111195 * Math.sqrt((lat(x) - la2) ** 2 + ((lon(x) - lo2) * k) ** 2) * low;
+  const set = (e, d, p) => { r.seen[e] = gen; r.dist[e] = d; r.prev[e] = p; };
+  for (let q = r.ptr[src]; q < r.ptr[src + 1]; q++) { const c = cost(q); if (c < Infinity) { set(q, c, -1); hpush(c + h(r.v[q]), c, q); } }
+  while (HEAP.n) {
+    const [, d, e] = hpop(); if (done[e] === gen) continue; done[e] = gen;
+    const x = r.v[e];
+    if (x === dst) { const out = [e]; while (r.prev[out[out.length - 1]] >= 0) out.push(r.prev[out[out.length - 1]]); return out.reverse(); }
+    for (let g = r.ptr[x]; g < r.ptr[x + 1]; g++) {
+      if (done[g] === gen) continue; const cg = cost(g); if (!(cg < Infinity)) continue;
+      const a = ((deg(r.bo[g]) - deg(r.bi[e]) + 540) % 360) - 180;
+      const c = d + cg + (Math.abs(a) > 150 ? turn[2] : a > 50 ? turn[1] : a < -50 ? turn[0] : 0);
+      if (r.seen[g] !== gen || c < r.dist[g]) { set(g, c, e); hpush(c + h(r.v[g]), c, g); }
+    }
+  }
+  return [];
+}
+// the floor for the guess at what's left: nothing costs less a metre than this (worked out once per kind of cost)
+function floorOf(key, cost) {
+  if (RT.low[key] !== undefined) return RT.low[key];
+  let low = Infinity; for (let e = 0; e < RT.E; e++) { const c = cost(e); if (c < Infinity) { const l = Math.max(RT.len[RT.shape[e]], 3); if (c / l < low) low = c / l; } }
+  return (RT.low[key] = low);
+}
+
+/* ---------- a route, described: line, turns, time, height ---------- */
+const PATHS = () => RT.head.paths;
+function what(e) { const k = RT.shape[e]; return RT.head.names[RT.name[k]] || PATHS()[RT.head.cls[RT.cls[k]]] || 'the road'; }
+function shapePts(k) {
+  const r = RT; const out = []; let a = r.lat[r.snode[k]]; let o = r.lon[r.snode[k]];
+  for (let i = r.sp[k]; i < r.sp[k + 1]; i++) { a += r.pts[2 * i]; o += r.pts[2 * i + 1]; out.push([Math.round(o) / 1e6, Math.round(a) / 1e6]); }
+  out[0] = [r.lon[r.snode[k]] / 1e6, r.lat[r.snode[k]] / 1e6]; return out;
+}
+function words(kind, mod, onto, same) {
+  if (kind === 'depart') return `Head off along ${onto}`;
+  if (kind === 'arrive') return 'You have arrived';
+  if (kind === 'continue') return `Carry on onto ${onto}`;
+  const v = { left: 'Turn left', right: 'Turn right', 'slight left': 'Bear left', 'slight right': 'Bear right', 'sharp left': 'Sharp left', 'sharp right': 'Sharp right', uturn: 'Turn around' }[mod];
+  return same ? `${v} to stay on ${onto}` : `${v} onto ${onto}`;
+}
+function steps(p) {
+  const r = RT; const line = []; const cum = [0]; const at = [];
+  for (const e of p) {
+    const k = r.shape[e]; let x = shapePts(k); if (edgeU(e) !== r.snode[k]) x = x.reverse();
+    at.push(line.length ? cum[cum.length - 1] : 0);
+    x.forEach(([o, a], i) => {
+      if (line.length && i === 0) return;
+      if (line.length) { const [po, pa] = line[line.length - 1]; cum.push(cum[cum.length - 1] + Math.hypot((a - pa) * 111195, (o - po) * 111195 * Math.cos(a * D2R))); }
+      line.push([o, a]);
+    });
+  }
+  const C = cum; const total = C[C.length - 1];
+  const pos = (m) => { m = Math.min(Math.max(m, 0), total); let k = 1; let lo = 1; let hi = C.length - 1; while (lo < hi) { const mid = (lo + hi) >> 1; if (C[mid] < m) lo = mid + 1; else hi = mid; } k = Math.max(1, Math.min(lo, C.length - 1)); const f = (m - C[k - 1]) / Math.max(C[k] - C[k - 1], 1e-9); return [line[k - 1][0] + (line[k][0] - line[k - 1][0]) * f, line[k - 1][1] + (line[k][1] - line[k - 1][1]) * f]; };
+  const brg = (m0, m1) => { const x = pos(m0); const y = pos(m1); return ((Math.atan2((y[0] - x[0]) * Math.cos(x[1] * D2R), y[1] - x[1]) / D2R) + 360) % 360; };
+  const nameAt = (m0, m1) => {
+    let i0 = 0; while (i0 + 1 < at.length && at[i0 + 1] <= m0) i0++;
+    const w = new Map();
+    for (let i = i0; i < at.length && at[i] < m1; i++) { if (i !== i0 && at[i] < m0 - 1) continue; const seg = Math.min(at[i] + r.len[r.shape[p[i]]], m1) - Math.max(at[i], m0); if (seg > 0) { const n = what(p[i]); w.set(n, (w.get(n) || 0) + seg); } }
+    let best = null; let bw = -1; for (const [n, v] of w) if (v > bw) { bw = v; best = n; } return best || what(p[i0]);
+  };
+  const cand = [];
+  for (let i = 1; i < p.length; i++) { const a = Math.abs(((deg(r.bo[p[i]]) - deg(r.bi[p[i - 1]]) + 540) % 360) - 180); if (a >= 25 || what(p[i - 1]) !== what(p[i])) cand.push(at[i]); }
+  const out = [{ m: 0, ll: line[0], kind: 'depart', mod: '', onto: nameAt(0, 60) }]; let cur = out[0].onto; let k = 0;
+  while (k < cand.length) {
+    const m0 = cand[k]; let m1 = cand[k];
+    while (k + 1 < cand.length && cand[k + 1] - m1 < 20) { k++; m1 = cand[k]; }     // a cluster of little bends is one turn
+    k++;
+    if (m0 < 15 || total - m1 < 15) continue;
+    const a = ((brg(m1 + 3, m1 + 25) - brg(m0 - 25, m0 - 3) + 540) % 360) - 180; const onto = nameAt(m1, m1 + 70);
+    const mod = Math.abs(a) >= 150 ? 'uturn' : a >= 105 ? 'sharp right' : a <= -105 ? 'sharp left' : a >= 50 ? 'right' : a <= -50 ? 'left' : a >= 25 ? 'slight right' : a <= -25 ? 'slight left' : '';
+    if (onto === cur && Math.abs(a) < 60) continue;
+    if (!mod && onto === cur) continue;
+    if (!mod && (onto.startsWith('the ') || cur.startsWith('the '))) { cur = onto; continue; }
+    if (mod === 'uturn' && out.length > 1 && m0 - out[out.length - 1].m < 45) continue;
+    const ll = pos((m0 + m1) / 2); out.push({ m: Math.round((m0 + m1) / 2), ll: [+ll[0].toFixed(6), +ll[1].toFixed(6)], kind: mod ? 'turn' : 'continue', mod, onto, same: onto === cur }); cur = onto;
+  }
+  out.push({ m: Math.round(total), ll: line[line.length - 1], kind: 'arrive', mod: '', onto: '' });
+  for (const s of out) { s.text = words(s.kind, s.mod, s.onto, s.same); delete s.same; }
+  const st = out.filter((s, j) => !(s.kind === 'continue' && j + 1 < out.length && out[j + 1].m - s.m < 60));
+  for (let j = 0; j < st.length - 1; j++) { const nx = st[j + 1]; if (st[j].kind !== 'depart' && nx.kind === 'turn' && nx.m - st[j].m < 70) st[j].then = `then ${nx.mod.replace('slight ', 'bear ')}${nx.onto !== st[j].onto ? ` onto ${nx.onto}` : ''}`; }
+  return { line, steps: st };
+}
+function profile(p) {
+  const r = RT; const d = [0]; const h = [];
+  const hu = r.h[edgeU(p[0])]; h.push(hu === -32768 ? NaN : hu / 10);
+  for (const e of p) { d.push(d[d.length - 1] + r.len[r.shape[e]]); const x = r.h[r.v[e]]; h.push(x === -32768 ? NaN : x / 10); }
+  const ok = h.map((x, i) => [d[i], x]).filter((q) => !Number.isNaN(q[1])); if (ok.length < 2) return [];
+  const n = Math.min(80, d.length + 1); const out = []; let j = 0;
+  for (let i = 0; i < n; i++) { const x = (d[d.length - 1] * i) / (n - 1); while (j < ok.length - 2 && ok[j + 1][0] < x) j++; const [x0, y0] = ok[j]; const [x1, y1] = ok[j + 1]; const y = x1 > x0 ? y0 + ((y1 - y0) * Math.min(1, Math.max(0, x - x0))) / (x1 - x0) : y0; out.push([Math.round(x), Math.round(y * 10) / 10]); }
+  return out;
+}
+const hourNow = () => new Date().getHours();     // the phone's own clock: rush hour is rush hour wherever you are
+// after dark: the sun more than 4 degrees below the horizon, at the middle of the map
+function isDark(ts = Date.now() / 1000, la0 = RT ? RT.head.lat0 : 51.5, lo0 = RT ? RT.head.lon0 : 0) {
+  const d = ts / 86400 + 2440587.5 - 2451545; const g = (((357.529 + 0.98560028 * d) % 360) * D2R); const L = ((280.459 + 0.98564736 * d + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) % 360) * D2R; const e = 23.439 * D2R;
+  const ra = Math.atan2(Math.cos(e) * Math.sin(L), Math.cos(L)); const de = Math.asin(Math.sin(e) * Math.sin(L)); const ha = ((280.46061837 + 360.98564736629 * d + lo0) % 360) * D2R - ra; const la = la0 * D2R;
+  return Math.asin(Math.sin(la) * Math.sin(de) + Math.cos(la) * Math.cos(de) * Math.cos(ha)) / D2R < -4;
+}
+// seconds for a path as the times are worked out (before the e-bike and time of day), to compare options
+function secsOf(p, walk) { let t = 0; for (const e of p) t += F16[walk ? RT.wt[e] : RT.t[e]]; return t; }
+function describe(p, walk, ebike, dark) {
+  const r = RT; let metres = 0; let climb = 0; let t = 0; let fresh = 0; const L = (e) => r.len[r.shape[e]]; const kinds = [0, 0, 0, 0, 0, 0]; let park = 0; let unlit = 0;
+  for (const e of p) {
+    const l = L(e); metres += l; climb += r.up[e] / 100; t += F16[walk ? r.wt[e] : r.t[e]]; if (!r.been[r.shape[e]]) fresh += l; if (r.bits[e] & 8) park += l; if (r.bits[e] & 16) unlit += l;
+    let k = r.bits[e] & 7; if (walk) { k = k === 0 || k === 5 ? 1 : k === 4 ? 3 : k; if (k === 3 && r.bits[e] & 8) k = 0; } kinds[k] += l;
+  }
+  if (!walk) { const T = r.head.timeTurn; for (let i = 1; i < p.length; i++) { const a = ((deg(r.bo[p[i]]) - deg(r.bi[p[i - 1]]) + 540) % 360) - 180; if (a < -50) t += T[0]; else if (a > 50) t += T[1]; } t += r.head.start; }
+  if (ebike && !walk) t = t * r.head.ebike[0] - climb * r.head.ebike[1];
+  if (!walk) { const h = hourNow(); const b = r.head.bands.findIndex(([lo, hi]) => lo <= h && h < hi); if (b >= 0) t *= r.head.tod[b]; }
+  const via = []; for (const e of p) { const n = r.head.names[r.name[r.shape[e]]]; if (!n) continue; if (via.length && via[via.length - 1][0] === n) via[via.length - 1][1] += L(e); else via.push([n, L(e)]); }
+  const ls = via.map((x) => x[1]).sort((a, b) => b - a); const cut = Math.max(120, ls.length ? ls[Math.min(6, ls.length - 1)] : 0);
+  const sh = (m) => Math.round((100 * m) / Math.max(metres, 1));
+  return { metres: Math.round(metres), secs: Math.round(t), climb: Math.round(climb), lanes: walk ? 0 : sh(kinds[0]), quiet: sh(kinds[1] + kinds[3]), busy: sh(kinds[2]), push: Math.round(kinds[4]), against: walk ? 0 : Math.round(kinds[5]), park: sh(park), new: Math.round(fresh), unlit: dark ? Math.round(unlit) : 0, lights: 0,
+    via: via.filter((x) => x[1] >= cut).map((x) => x[0]).slice(0, 7), routes: [], offline: true };
+}
+// two ways count as the same when most of each runs within 18 m of the other, sampled every 20 m
+function samp(line, step = 20) {
+  const out = []; let c = 0; let next = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (i) { const [o0, a0] = line[i - 1]; const [o1, a1] = line[i]; const d = Math.hypot((a1 - a0) * 111195, (o1 - o0) * 111195 * Math.cos(a0 * D2R)); while (next <= c + d && d > 0) { const f = (next - c) / d; out.push([(a0 + (a1 - a0) * f) * 111195, (o0 + (o1 - o0) * f) * KX * 1e6]); next += step; } c += d; } else { out.push([line[0][1] * 111195, line[0][0] * KX * 1e6]); next = step; }
+  }
+  return out;
+}
+function near(a, b, r) {
+  const g = new Map(); const k = (x) => `${Math.floor(x[0] / r)},${Math.floor(x[1] / r)}`; for (const q of b) { const c = k(q); if (!g.has(c)) g.set(c, []); g.get(c).push(q); }
+  let n = 0;
+  for (const q of a) {
+    const i = Math.floor(q[0] / r); const j = Math.floor(q[1] / r); let hit = false;
+    for (let di = -1; di <= 1 && !hit; di++) for (let dj = -1; dj <= 1 && !hit; dj++) for (const z of g.get(`${i + di},${j + dj}`) || []) if (Math.hypot(z[0] - q[0], z[1] - q[1]) < r) { hit = true; break; }
+    if (hit) n++;
+  }
+  return n / a.length;
+}
+function same(a, b, r = 18) { return a.length < 5 || b.length < 5 ? 0 : Math.min(near(a, b, r), near(b, a, r)); }
+function plan1(a, b, o) {
+  const r = RT; const walk = o.mode === 'walk'; const bit = walk ? 2 : 1; const sa = snap(a[0], a[1], bit); const sb = snap(b[0], b[1], bit);
+  if (sa.node < 0 || sb.node < 0 || Math.max(sa.metres, sb.metres) > 600) return { error: `That is outside ${r.head.region || 'the area this map covers'}, where this map stops.` };
+  if (sa.node === sb.node) return { error: 'Those two places are almost the same spot.' };
+  const dark = o.light === 'dark' ? true : o.light === 'light' ? false : isDark(); const climbW = o.hills === 'avoid' ? (walk ? 5 : 10) : 0;
+  const B = walk ? (dark ? r.walkDark : r.walkDay) : (dark ? r.dark : r.day);
+  const base = (e) => F16[B[e]] + (climbW ? (r.up[e] / 100) * climbW : 0);
+  const turn = r.head.routeTurn;
+  const fast = walk ? (e) => F16[r.walkDay[e]] : (e) => F16[r.fast[e]];
+  const short = (e) => { if (!(F16[B[e]] < Infinity)) return Infinity; const l = r.len[r.shape[e]]; const x = r.bits[e]; return l * (walk ? 1 : ((x & 7) === 4 ? 2 : 1) + (x & 32 ? 1 : 0) + (x & 64 ? 3 : 0)) + (dark && x & 8 && x & 16 ? l : 0); };
+  const key = `${walk}${dark}${climbW}`; base.floor = floorOf(`b${key}`, base); fast.floor = floorOf(`f${walk}`, fast); short.floor = floorOf(`s${key}`, short);
+  const got = [];
+  const add = (p, name) => {
+    if (!p.length) return;
+    const s = steps(p); const q = samp(s.line);
+    for (const g of got) {
+      if (same(q, g.q) <= 0.8) continue;
+      if (name === 'Fastest' && g.name.startsWith('Best')) g.name += ', and fastest';
+      else if (name === 'Shortest' && g.name !== 'Another way') g.name = g.name.includes(', and ') ? `${g.name.replace(', and ', ', ')} and shortest` : `${g.name}, and shortest`;
+      else if (name === 'Shortest') g.name = 'Shortest';
+      else if (name.startsWith('Best') && !g.name.startsWith('Best')) g.name += ', and best for you';
+      return;
+    }
+    got.push({ p, name, q, s });
+  };
+  const quick = search(sa.node, sb.node, fast, turn); if (!quick.length) return { error: "Couldn't find a way between those two places." };
+  const tq = secsOf(quick, walk);
+  // new streets or green ones: lean towards them as far as the time allows (the minutes from the page, else a share longer)
+  if (o.goal === 'new' || o.goal === 'parks') {
+    const good = o.goal === 'new' ? (e) => !r.been[r.shape[e]] : dark ? (e) => (r.bits[e] & 8) && !(r.bits[e] & 16) : (e) => r.bits[e] & 8;
+    const lim = o.mins != null ? tq + (o.mins * 60) / (o.bike === 'ebike' && !walk ? r.head.ebike[0] : 1) : tq * (1 + (o.extra || 25) / 100);
+    let lo = 0; let hi = 0.97; let best = null;
+    for (let z = 0; z < 5; z++) {
+      const m = z === 0 ? hi : (lo + hi) / 2; const lean = (e) => base(e) * (good(e) ? 1 - m : 1 + m * 5); lean.floor = base.floor * (1 - m);
+      const p = search(sa.node, sb.node, lean, turn); if (!p.length) break; const t = secsOf(p, walk);
+      if (t <= lim) { let sc = 0; for (const e of p) if (good(e)) sc += r.len[r.shape[e]]; if (!best || sc > best[0]) best = [sc, p]; lo = m; if (z === 0) break; } else hi = m;
+    }
+    if (best) add(best[1], o.goal === 'new' ? 'Most new streets' : 'Most park');
+  }
+  add(search(sa.node, sb.node, base, turn), walk ? 'Best walk' : 'Best for you');
+  add(quick, 'Fastest');
+  add(search(sa.node, sb.node, short, turn), 'Shortest');
+  // another way or two: the streets already used cost a little more each time round
+  const mul = r.mul; const touched = [];
+  const other = (e) => base(e) * mul[e]; other.floor = base.floor;
+  for (let k = 0; k < 4 && got.length < 5; k++) {
+    for (const g of got) for (const e of g.p) { if (mul[e] === 1) touched.push(e); mul[e] *= 1.18; }
+    const p = search(sa.node, sb.node, other, turn);
+    if (p.length && secsOf(p, walk) <= Math.max(tq * 1.45, tq + 240)) add(p, 'Another way');
+  }
+  for (const e of touched) mul[e] = 1;
+  const tcost = (p) => { let c = 0; for (const e of p) c += base(e); for (let i = 1; i < p.length; i++) { const a = ((deg(r.bo[p[i]]) - deg(r.bi[p[i - 1]]) + 540) % 360) - 180; c += Math.abs(a) > 150 ? turn[2] : a > 50 ? turn[1] : a < -50 ? turn[0] : 0; } return c; };
+  const c0 = Math.min(...got.map((g) => tcost(g.p)));
+  const options = got.map((g) => { const d = describe(g.p, walk, o.bike === 'ebike', dark); const { s } = g; return { ...d, name: g.name, match: Math.round((100 * c0) / tcost(g.p)), line: s.line, steps: s.steps, prof: profile(g.p) }; });
+  return { dark, mode: walk ? 'walk' : 'cycle', bike: walk ? null : o.bike || 'fixie', options, offline: true };
+}
+// stops: each leg on its own, then joined option by option
+function plan(o) {
+  const pts = [o.a, ...(o.via || []), o.b]; if (pts.length === 2) return plan1(o.a, o.b, o);
+  const legs = []; const where = (k, n) => (k === 0 ? 'the start' : k === n ? 'the end' : `stop ${k}`);
+  for (let k = 0; k < pts.length - 1; k++) { const r = plan1(pts[k], pts[k + 1], o); if (r.error) return { error: `From ${where(k, pts.length - 1)} to ${where(k + 1, pts.length - 1)}: ${r.error[0].toLowerCase()}${r.error.slice(1)}` }; legs.push(r); }
+  const out = []; const seen = new Set();
+  legs[0].options.forEach((op, j) => {
+    const nth = legs[0].options.slice(0, j).filter((x) => x.name === op.name).length; const pick = [j];
+    for (const r of legs.slice(1)) { const same = r.options.map((x, i) => [x, i]).filter(([x]) => x.name === op.name).map(([, i]) => i); pick.push(nth < same.length ? same[nth] : 0); }
+    const key = pick.join(','); if (seen.has(key)) return; seen.add(key); out.push(join(pick.map((i, k) => legs[k].options[i])));
+  });
+  return { dark: legs[0].dark, mode: legs[0].mode, bike: legs[0].bike, options: out, offline: true };
+}
+function join(os) {
+  const tot = os.reduce((s, x) => s + x.metres, 0) || 1; const o = {};
+  for (const k of ['metres', 'secs', 'climb', 'push', 'against', 'new', 'unlit', 'lights']) o[k] = os.reduce((s, x) => s + (x[k] || 0), 0);
+  for (const k of ['lanes', 'quiet', 'busy', 'park', 'match']) o[k] = Math.round(os.reduce((s, x) => s + (x[k] || 0) * x.metres, 0) / tot);
+  o.name = os[0].name; o.via = [...new Set(os.flatMap((x) => x.via))]; o.routes = []; o.line = []; o.steps = []; o.prof = []; o.stops = []; o.offline = true; let off = 0;
+  os.forEach((x, k) => {
+    const last = k === os.length - 1; const l0 = x.line[0]; const lp = o.line[o.line.length - 1];
+    o.line.push(...(lp && l0[0] === lp[0] && l0[1] === lp[1] ? x.line.slice(1) : x.line));
+    for (const s0 of x.steps) { const s = { ...s0, m: s0.m + off }; if (s.kind === 'arrive' && !last) { Object.assign(s, { kind: 'stop', stop: k, onto: `stop ${k + 1}`, text: `Stop ${k + 1}` }); delete s.then; o.stops.push({ m: s.m, ll: s.ll }); } o.steps.push(s); }
+    o.prof.push(...x.prof.map(([m, h]) => [m + off, h])); off += x.metres;
+  });
+  return o;
+}
+
+/* ---------- search ---------- */
+const ABBR = { rd: 'road', st: 'street', ave: 'avenue', av: 'avenue', ln: 'lane', gdns: 'gardens', gdn: 'gardens', pl: 'place', sq: 'square', cres: 'crescent', ct: 'court', dr: 'drive', gr: 'grove', gro: 'grove', tce: 'terrace', ter: 'terrace', pk: 'park', cl: 'close', hl: 'hill', mt: 'mount', est: 'estate', wy: 'way', bdwy: 'broadway', stn: 'station' };
+const CARS = new Set(['Fuel', 'Car wash', 'Car repair', 'Car parts', 'Car dealer', 'Parking', 'Car rental', 'Motorcycle dealer', 'Charging station']);
+const norm = (t) => t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’'`.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+function loadPlaces(buf) {
+  const { head, A } = unpack(buf); const dec = new TextDecoder();
+  PL = { head, ...A, names: dec.decode(A.name).split('\n'), n: dec.decode(A.n).split('\n'), dn: head.detailsN, post: head.kinds.indexOf('Postcode') };
+  return { rows: head.rows, stamp: head.stamp };
+}
+function find(q, near, n = 8) {
+  const w = norm(q).split(' ').filter(Boolean); if (!w.length || !PL) return [];
+  const nq = w.join(' '); const full = w.map((x) => ABBR[x] || x).join(' '); const last = w.length - 1;
+  const hit = (toks) => w.every((x, i) => toks.some((y) => (i === last ? y.startsWith(x) || (ABBR[x] && y === ABBR[x]) : y === x || y === ABBR[x])));
+  const key = w.reduce((a, b) => (b.length > a.length ? b : a)); const keyAlt = ABBR[key];
+  const dOk = new Uint8Array(PL.dn.length); PL.dn.forEach((d, i) => { if (d.includes(key) || (keyAlt && d.includes(keyAlt))) dOk[i] = 1; });
+  const rows = [];
+  for (let i = 0; i < PL.head.rows; i++) {
+    const nm = PL.n[i]; if (!(nm.includes(key) || (keyAlt && nm.includes(keyAlt)) || dOk[PL.detail[i]] || (PL.kind[i] === PL.post && nm.replace(' ', '').includes(key)))) continue;
+    const toks = `${nm} ${PL.dn[PL.detail[i]]}${PL.kind[i] === PL.post ? ` ${nm.replace(/ /g, '')}` : ''}`.split(' ');
+    if (!hit(toks)) continue;
+    rows.push(i);
+  }
+  const ex = (i) => (PL.n[i] === nq || PL.n[i] === full ? 2 : PL.n[i].startsWith(nq) || PL.n[i].startsWith(full) ? 1 : 0);
+  rows.sort((a, b) => ex(b) - ex(a) || PL.w[b] - PL.w[a]); const top = rows.slice(0, 400);
+  const [la, lo] = near || (RT ? [RT.head.lat0, RT.head.lon0] : [0, 0]); const kx = 111.2 * Math.cos(la * D2R);
+  const score = (i) => { const kind = PL.head.kinds[PL.kind[i]]; return PL.w[i] - (CARS.has(kind) ? 3 : 0) + (ex(i) === 2 ? 8 : ex(i) === 1 ? 4 : 0) - 2.4 * Math.log1p(Math.hypot((PL.lat[i] / 1e6 - la) * 111.2, (PL.lon[i] / 1e6 - lo) * kx)); };
+  return top.map((i) => [i, score(i)]).sort((a, b) => b[1] - a[1]).slice(0, n).map(([i]) => ({ name: PL.names[i], detail: PL.head.details[PL.detail[i]], kind: PL.head.kinds[PL.kind[i]], lat: PL.lat[i] / 1e6, lon: PL.lon[i] / 1e6, offline: true }));
+}
+
+/* ---------- what's here: the nearest named street or place to a point ---------- */
+function nearName(la, lo) {
+  let best = null; let bd = 70;     // metres
+  if (PL) {
+    const kx = 111195 * Math.cos(la * D2R);
+    for (let i = 0; i < PL.head.rows; i++) {
+      const dy = (PL.lat[i] / 1e6 - la) * 111195; if (Math.abs(dy) > bd) continue; const dx = (PL.lon[i] / 1e6 - lo) * kx; if (Math.abs(dx) > bd) continue;
+      const d = Math.hypot(dx, dy) * (PL.head.kinds[PL.kind[i]] === 'Street' ? 1.3 : 1); if (d < bd) { bd = d; best = PL.names[i]; }
+    }
+  }
+  if (!best && RT) { const s = snap(la, lo, 3); if (s.node >= 0 && s.metres < 80) for (let q = RT.ptr[s.node]; q < RT.ptr[s.node + 1]; q++) { const n = RT.head.names[RT.name[RT.shape[q]]]; if (n) { best = n; break; } } }
+  return { name: best || '' };
+}
+
+/* ---------- round trips: triangles out and back, resized until they fit the minutes ---------- */
+const COMPASS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
+function loop(o) {
+  const r = RT; const walk = o.mode === 'walk'; const bit = walk ? 2 : 1; const a = o.a; const s0 = snap(a[0], a[1], bit);
+  if (s0.node < 0 || s0.metres > 600) return { error: `That is outside ${r.head.region || 'the area this map covers'}, where this map stops.` };
+  const dark = o.light === 'dark' ? true : o.light === 'light' ? false : isDark(); const climbW = o.hills === 'avoid' ? (walk ? 5 : 10) : 0;
+  const B = walk ? (dark ? r.walkDark : r.walkDay) : (dark ? r.dark : r.day);
+  const good = o.goal === 'new' ? (e) => !r.been[r.shape[e]] : o.goal === 'parks' ? (dark ? (e) => (r.bits[e] & 8) && !(r.bits[e] & 16) : (e) => r.bits[e] & 8) : null;
+  const base = (e) => F16[B[e]] + (climbW ? (r.up[e] / 100) * climbW : 0);
+  const mul = r.mul; const cost = (e) => base(e) * (good && good(e) ? 0.55 : 1) * mul[e]; base.floor = floorOf(`b${walk}${dark}${climbW}`, base); cost.floor = base.floor * 0.55;
+  const eb = o.bike === 'ebike' && !walk; const target = Math.min(180, Math.max(10, o.mins || 45)) * 60;
+  const secs = (p) => { let t = secsOf(p, walk); if (eb) { let c = 0; for (const e of p) c += r.up[e] / 100; t = t * r.head.ebike[0] - c * r.head.ebike[1]; } return t; };
+  const dest = (brg, m) => { const b = brg * D2R; return [a[0] + (m * Math.cos(b)) / 111195, a[1] + (m * Math.sin(b)) / (111195 * Math.cos(a[0] * D2R))]; };
+  const tri = (brg, rad) => {
+    const nodes = [s0.node];
+    for (const q of [dest(brg - 45, rad), dest(brg + 45, rad)]) { const s = snap(q[0], q[1], bit); if (s.node < 0 || s.metres > 400) return null; nodes.push(s.node); }
+    nodes.push(s0.node); const path = []; const touched = [];
+    try {
+      for (let k = 0; k < 3; k++) {
+        if (nodes[k] === nodes[k + 1]) return null;
+        const p = search(nodes[k], nodes[k + 1], cost, r.head.routeTurn); if (!p.length) return null;
+        path.push(...p); for (const e of p) { if (mul[e] === 1) touched.push(e); mul[e] = 4; }     // don't come back the same way
+      }
+    } finally { for (const e of touched) mul[e] = 1; }
+    return path;
+  };
+  const score = (p, t) => {
+    const seen = new Set(); let again = 0; let tot = 0; let nice = 0; let c = 0;
+    for (const e of p) { const l = r.len[r.shape[e]]; tot += l; c += base(e); if (seen.has(r.shape[e])) again += l; else { seen.add(r.shape[e]); if (good && good(e)) nice += l; } }
+    return good ? nice - 0.6 * again : (-c / Math.max(t, 1)) * (1 + again / Math.max(tot, 1));
+  };
+  const speed = walk ? 1.25 : 4.3 / (eb ? r.head.ebike[0] : 1); const cands = [];
+  for (let brg = 0; brg < 360; brg += 45) {
+    let rad = (target * speed) / 3.41 / 1.3; let best = null;
+    for (let k = 0; k < 3; k++) {
+      const p = tri(brg, rad); if (!p) break; const t = secs(p);
+      if (t >= 0.85 * target && t <= 1.08 * target) { best = [p, t]; break; }
+      if (t <= 1.08 * target && (!best || t > best[1])) best = [p, t];
+      rad *= Math.max(0.6, Math.min(1.6, target / t));
+    }
+    if (best && best[1] >= 0.6 * target) cands.push([score(best[0], best[1]), brg, best[0], best[1]]);
+  }
+  cands.sort((x, y) => y[0] - x[0]); const pick = [];
+  for (const c of cands) { if (pick.every((q) => Math.abs(((c[1] - q[1] + 540) % 360) - 180) >= 60)) pick.push(c); if (pick.length === 3) break; }
+  if (!pick.length) return { error: "Couldn't find a loop that fits from here. Try more minutes." };
+  const tc = (p) => p.reduce((x, e) => x + base(e), 0); const c0 = Math.min(...pick.map((q) => tc(q[2])));
+  const options = pick.map(([, brg, p], k) => {
+    const d = describe(p, walk, eb, dark); const st = steps(p);
+    return { ...d, name: k === 0 ? (o.goal === 'new' ? 'Most new streets' : o.goal === 'parks' ? 'Most park' : 'Best for you') : `Loop ${COMPASS[Math.round(brg / 45) % 8]}`, match: Math.round((100 * c0) / tc(p)), line: st.line, steps: st.steps, prof: profile(p) };
+  });
+  return { dark, mode: walk ? 'walk' : 'cycle', bike: walk ? null : o.bike || 'fixie', loop: true, options, offline: true };
+}
+
+/* ---------- your streets: the ones a recording went along (a track within 18 m of most of the street), kept as tracks
+   on the phone and matched again whenever the street map changes ---------- */
+function testPoints() {
+  if (RT.tp) return RT.tp;
+  const S = RT.head.shapes; const tp = new Float64Array(S * 6);
+  for (let k = 0; k < S; k++) {
+    const x = shapePts(k); const a = x[0]; const b = x[x.length - 1]; const m = x[x.length >> 1];
+    tp.set([a[1] * 0.75 + m[1] * 0.25, a[0] * 0.75 + m[0] * 0.25, m[1], m[0], b[1] * 0.75 + m[1] * 0.25, b[0] * 0.75 + m[0] * 0.25], k * 6);
+  }
+  // a grid of street middles, 100 m across, to find the streets near a track quickly
+  const g = new Map(); for (let k = 0; k < S; k++) { const c = cellOf(tp[k * 6 + 2], tp[k * 6 + 3], 100); let l = g.get(c); if (!l) g.set(c, (l = [])); l.push(k); }
+  RT.tp = tp; RT.tg = g; return tp;
+}
+const cellOf = (la, lo, m) => Math.floor((la * 111195) / m) * 100003 + Math.floor((lo * 111195 * Math.cos((RT ? RT.head.lat0 : 0) * D2R)) / m);
+// the streets a set of tracks went along: each track is [lat, lon, lat, lon...] in millionths of a degree, a point every 10 m or so
+function matchTracks(tracks) {
+  const tp = testPoints(); const pg = new Map(); const near = new Set(); const R2 = 18 * 18; const kx = 111195 * Math.cos(RT.head.lat0 * D2R);
+  for (const t of tracks) for (let i = 0; i + 1 < t.length; i += 2) {
+    const la = t[i] / 1e6; const lo = t[i + 1] / 1e6; const c = cellOf(la, lo, 20); let l = pg.get(c); if (!l) pg.set(c, (l = [])); l.push(la, lo);
+    const big = cellOf(la, lo, 100); for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const s = RT.tg.get(big + di * 100003 + dj); if (s) for (const k of s) near.add(k); }
+  }
+  const hit = (la, lo) => {
+    const ci = Math.floor((la * 111195) / 20); const cj = Math.floor((lo * kx) / 20);
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const l = pg.get((ci + di) * 100003 + cj + dj); if (!l) continue; for (let j = 0; j < l.length; j += 2) { const dy = (l[j] - la) * 111195; const dx = (l[j + 1] - lo) * kx; if (dx * dx + dy * dy < R2) return true; } }
+    return false;
+  };
+  const out = [];
+  for (const k of near) { let n = 0; for (let q = 0; q < 3; q++) if (hit(tp[k * 6 + q * 2], tp[k * 6 + q * 2 + 1])) n++; if (n >= 2) out.push(k); }
+  return out;
+}
+const STREETK = { primary: 'major', trunk: 'major', secondary: 'major', tertiary: 'minor', residential: 'minor', unclassified: 'minor', living_street: 'minor', busway: 'minor', service: 'service' };
+function streetsGeo(ks) { return { type: 'FeatureCollection', features: ks.map((k) => ({ type: 'Feature', properties: { k: STREETK[RT.head.cls[RT.cls[k]]] || 'path' }, geometry: { type: 'LineString', coordinates: shapePts(k) } })) }; }
+function beenSet(tracks) { const ks = matchTracks(tracks); RT.been.fill(0); for (const k of ks) RT.been[k] = 1; return ks.length; }
+// a new recording: what was new on it (for the screen after a ride), then it counts as been
+function visit(track) {
+  const ks = matchTracks([track]).filter((k) => !RT.been[k] && RT.len[k] > 0); for (const k of ks) RT.been[k] = 1;
+  // how much of the ride was new: the stretches of the track near a street it newly went along (never more than the ride itself)
+  const tp = RT.tp; const g = new Map(); const kx = 111195 * Math.cos(RT.head.lat0 * D2R); const side = new Set(['footway', 'pedestrian', 'path', 'steps']);
+  for (const k of ks) { if (!RT.head.names[RT.name[k]] && side.has(RT.head.cls[RT.cls[k]])) continue; for (let q = 0; q < 3; q++) { const c = cellOf(tp[k * 6 + q * 2], tp[k * 6 + q * 2 + 1], 25); let l = g.get(c); if (!l) g.set(c, (l = [])); l.push(k, q); } }
+  const nearNew = (la, lo) => {
+    const ci = Math.floor((la * 111195) / 25); const cj = Math.floor((lo * kx) / 25); let best = -1; let bd = 25;
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const l = g.get((ci + di) * 100003 + cj + dj); if (!l) continue; for (let j = 0; j < l.length; j += 2) { const k = l[j]; const q = l[j + 1]; const d = Math.hypot((tp[k * 6 + q * 2] - la) * 111195, (tp[k * 6 + q * 2 + 1] - lo) * kx); if (d < bd) { bd = d; best = k; } } }
+    return best;
+  };
+  let metres = 0; const names = new Map();
+  for (let i = 2; i + 1 < track.length; i += 2) {
+    const la = track[i] / 1e6; const lo = track[i + 1] / 1e6; const k = nearNew(la, lo); if (k < 0) continue;
+    const d = Math.hypot((la - track[i - 2] / 1e6) * 111195, (lo - track[i - 1] / 1e6) * kx); if (d > 200) continue; metres += d;
+    const n = RT.head.names[RT.name[k]]; if (n) names.set(n, (names.get(n) || 0) + d);
+  }
+  return { metres: Math.round(metres), names: [...names].filter((x) => x[1] > 60).sort((x, y) => y[1] - x[1]).map((x) => x[0]), lines: ks.map(shapePts) };
+}
+function streets() { const ks = []; for (let k = 0; k < RT.head.shapes; k++) if (RT.been[k]) ks.push(k); return streetsGeo(ks); }
+
+/* ---------- talking to the page ---------- */
+onmessage = async (m) => {
+  const { id, op, args } = m.data; let out; const t = performance.now();
+  try {
+    // the pieces arrive as one gzip file; unzipped here, away from the map
+    const raw = async () => (args instanceof Blob ? new Response(args.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : args);
+    if (op === 'loadRoute') { RT = null; out = loadRoute(await raw()); }
+    else if (op === 'loadPlaces') { PL = null; out = loadPlaces(await raw()); }
+    else if (op === 'plan') out = RT ? plan(args) : { error: 'no route pack' };
+    else if (op === 'loop') out = RT ? loop(args) : { error: 'no route pack' };
+    else if (op === 'near') out = nearName(args[0], args[1]);
+    else if (op === 'been') out = RT ? { streets: beenSet(args) } : { error: 'no route pack' };
+    else if (op === 'visit') out = RT ? visit(args) : null;
+    else if (op === 'streets') out = RT ? streets() : null;
+    else if (op === 'find') out = find(args.q, args.near, args.n);
+    else if (op === 'has') out = { route: !!RT, places: !!PL };
+    else out = { error: `no ${op}` };
+  } catch (e) { out = { error: String((e && e.message) || e), crash: true }; }
+  postMessage({ id, out, ms: Math.round(performance.now() - t) });
+};

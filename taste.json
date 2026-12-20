@@ -1,0 +1,27 @@
+{
+  "_about": "How routes are chosen. These started as one rider's settings, learned from a few hundred of their rides in London; change them to suit you. Every dial is explained in docs/routing.md.",
+  "speeds_kmh": {
+    "cycle path": 23.8, "path": 15.5, "foot": 25.0, "steps": 2.5, "service": 14.3, "quiet": 22.2,
+    "tertiary": 23.5, "main": 21.8, "main with lane": 25.0
+  },
+  "climb_s_per_m": 2.86,
+  "turn_s": { "left": 2.96, "right": 4.07 },
+  "start_s": 17.4,
+  "light_wait_s": { "junction": 10.06, "crossing": 6.32, "extra": 2.12 },
+  "_time_of_day": "Your times compared with the plan at each time of day, by the phone's clock: morning 6-10, day 10-16, rush hour 16-20, evening 20-24, night 0-6.",
+  "time_of_day": { "morning": 1.021, "day": 1.007, "rush_hour": 1.053, "evening": 0.967, "night": 0.987 },
+  "_ebike": "Hire e-bikes: times multiplied by time_factor, less climb_s_per_m for every metre climbed.",
+  "ebike": { "time_factor": 0.86, "climb_s_per_m": 1.2 },
+  "_dials": "How much each kind of street puts you off, as a share of its time. See docs/routing.md.",
+  "dials": {
+    "main": 0.698, "bus": 0.609, "lane": 0.618, "track": 0.14, "minor": 0.16, "quiet": 0.092, "lcn": 0.089, "turn": 11.5, "off": 0.1
+  },
+  "_dislikes": "Extra seconds per metre (or per metre climbed) for things to avoid.",
+  "dislikes": { "climb_s_per_m": 2.5, "gravel": 0.2, "canal": 0.35, "unlit_after_dark": 0.15, "unlit_park_after_dark": 0.3 },
+  "_traffic_per_day": "Motor vehicles a day on each kind of road, when nothing better is known. Busier roads put you off more.",
+  "traffic_per_day": {
+    "cycleway": 0, "path": 0, "footway": 0, "pedestrian": 0, "steps": 0, "track": 0, "bridleway": 0,
+    "living_street": 300, "service": 300, "residential": 1082, "unclassified": 2292, "tertiary": 6448,
+    "secondary": 10570, "primary": 14959, "trunk": 25146, "busway": 300
+  }
+}

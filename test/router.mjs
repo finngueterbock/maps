@@ -1,0 +1,57 @@
+// Runs the phone's router (web/offline.js) in Node on a built data folder, and checks it plans, searches and makes loops.
+//   node test/router.mjs out/data [lat,lon lat,lon]
+// With no points it picks two places from the search index, so it works for any region.
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const dir = process.argv[2] || 'out/data';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const pack = JSON.parse(readFileSync(join(dir, 'pack.json')));
+let last = null;
+globalThis.postMessage = (m) => { last = m; };
+globalThis.onmessage = null;
+// the worker script, run here as if it were the worker
+new Function(readFileSync(join(root, 'web', 'offline.js'), 'utf8'))();
+let n = 0;
+async function call(op, args) { last = null; await globalThis.onmessage({ data: { id: ++n, op, args } }); return last; }
+const blob = (k) => new Blob(pack[k].files.map((f) => readFileSync(join(dir, f))));
+let bad = 0;
+const check = (ok, what) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) bad++; };
+
+let r = await call('loadRoute', blob('route')); check(r.out.edges > 0, `route pack: ${r.out.nodes} junctions, ${r.out.edges} edges, ${r.ms} ms`);
+r = await call('loadPlaces', blob('places')); check(r.out.rows > 0, `places pack: ${r.out.rows} rows, ${r.ms} ms`);
+
+let a; let b;
+if (process.argv[3]) { a = process.argv[3].split(',').map(Number); b = process.argv[4].split(',').map(Number); }
+else {
+  const region = JSON.parse(readFileSync(join(dir, 'region.json'))); const [lo, la] = region.centre;
+  // "station" in a few languages, so it finds something wherever the region is
+  let st = []; let q = '';
+  for (q of ['station', 'bahnhof', 'gare', 'estación', 'estació', 'stazione', 'estação', 'dworzec', 'station']) {
+    r = await call('find', { q, near: [la, lo], n: 8 }); st = r.out.filter((x) => x.kind === 'Station'); if (r.out.length) break;
+  }
+  check(r.out.length > 0, `search "${q}" near the middle: ${r.out.map((x) => x.name).slice(0, 4).join(', ')}`);
+  const pool = st.length >= 2 ? st : r.out;
+  if (pool.length >= 2) { a = [pool[0].lat, pool[0].lon]; b = [pool[pool.length - 1].lat, pool[pool.length - 1].lon]; }
+  else { const [w, s, e, n] = region.bbox; a = [s + 0.4 * (n - s), w + 0.4 * (e - w)]; b = [s + 0.6 * (n - s), w + 0.6 * (e - w)]; }     // a small place: two points either side of the middle
+}
+for (const o of [{ mode: 'cycle' }, { mode: 'cycle', light: 'dark' }, { mode: 'cycle', bike: 'ebike', hills: 'avoid' }, { mode: 'walk' }, { mode: 'cycle', goal: 'parks', mins: 10 }]) {
+  r = await call('plan', { a, b, ...o });
+  const ok = r.out.options && r.out.options.length > 0 && r.out.options.every((x) => x.line.length > 1 && x.steps.length >= 2 && x.secs > 0);
+  check(ok, `plan ${JSON.stringify(o)}: ${r.ms} ms, ${ok ? r.out.options.map((x) => `${x.name} ${(x.metres / 1000).toFixed(1)} km ${Math.round(x.secs / 60)} min`).join(' | ') : JSON.stringify(r.out).slice(0, 200)}`);
+}
+r = await call('plan', { a, b, via: [[(a[0] + b[0]) / 2 + 0.003, (a[1] + b[1]) / 2]], mode: 'cycle' });
+check(r.out.options && r.out.options[0].stops.length === 1, `plan with a stop: ${r.ms} ms`);
+r = await call('loop', { a, mins: 30, mode: 'cycle' });
+check(r.out.options && r.out.options.length > 0, `round trip 30 min: ${r.ms} ms, ${r.out.options ? r.out.options.map((x) => `${x.name} ${Math.round(x.secs / 60)} min`).join(' | ') : r.out.error}`);
+r = await call('near', a); check(typeof r.out.name === 'string' && r.out.name.length > 0, `what's here: "${r.out.name}" (${r.ms} ms)`);
+const plan = (await call('plan', { a, b, mode: 'cycle' })).out.options[0];
+const track = new Int32Array(plan.line.flatMap(([lo, la]) => [Math.round(la * 1e6), Math.round(lo * 1e6)]));
+r = await call('visit', track); check(r.out.metres > 0, `a ride along it: ${(r.out.metres / 1000).toFixed(1)} km of new streets, ${r.ms} ms`);
+r = await call('streets'); check(r.out.features.length > 0, `your streets: ${r.out.features.length} lines`);
+r = await call('been', [track]); check(r.out.streets > 0, `matched again from the tracks: ${r.out.streets} streets, ${r.ms} ms`);
+// leaning towards new streets: a "Most new streets" option when one fits in the extra 10 minutes (in hills it may not)
+r = await call('plan', { a, b, mode: 'cycle', goal: 'new', mins: 10 }); check(r.out.options && r.out.options.length > 0, `new streets: ${r.out.options && r.out.options.map((x) => `${x.name} new ${x.new} m`).join(' | ')}`);
+r = await call('plan', { a: [0, 0], b, mode: 'cycle' }); check(!!r.out.error, `outside the map: "${r.out.error}"`);
+console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

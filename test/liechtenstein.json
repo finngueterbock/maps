@@ -1,0 +1,10 @@
+{
+  "_about": "A small region for the checks that run on every push: quick to build, and not in English, so the language and voice settings get used too.",
+  "name": "Liechtenstein",
+  "extract": "https://download.geofabrik.de/europe/liechtenstein-latest.osm.pbf",
+  "bbox": null,
+  "language": "de",
+  "voice": "de-DE",
+  "official_routes": "",
+  "tiles_maxzoom": 14
+}

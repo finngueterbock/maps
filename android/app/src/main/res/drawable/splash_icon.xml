@@ -1,0 +1,291 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- made by ~/ops/maps/icons/ideas/splash.py: the opening screen's icon, animated -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+    <vector android:width="288dp" android:height="288dp" android:viewportWidth="48" android:viewportHeight="48">
+      <path android:fillColor="#9fd3ff" android:pathData="M0,0h48.04v1.04h-48.04zM0,1h48.04v1.04h-48.04zM0,2h48.04v1.04h-48.04zM0,3h48.04v1.04h-48.04zM0,4h48.04v1.04h-48.04zM0,5h48.04v1.04h-48.04zM0,6h48.04v1.04h-48.04zM0,7h48.04v1.04h-48.04zM0,8h48.04v1.04h-48.04zM0,9h48.04v1.04h-48.04zM0,10h48.04v1.04h-48.04zM0,11h48.04v1.04h-48.04zM0,12h48.04v1.04h-48.04zM0,13h48.04v1.04h-48.04zM0,14h48.04v1.04h-48.04zM0,15h48.04v1.04h-48.04zM0,16h48.04v1.04h-48.04zM0,17h48.04v1.04h-48.04zM0,18h48.04v1.04h-48.04zM0,19h48.04v1.04h-48.04z"/>
+      <path android:fillColor="#00a000" android:pathData="M0,20h48.04v1.04h-48.04zM0,21h10.04v1.04h-10.04zM11,21h37.04v1.04h-37.04zM13,22h35.04v1.04h-35.04zM15,23h33.04v1.04h-33.04zM16,24h32.04v1.04h-32.04zM16,25h32.04v1.04h-32.04zM16,26h32.04v1.04h-32.04zM16,27h32.04v1.04h-32.04zM16,28h32.04v1.04h-32.04zM16,29h32.04v1.04h-32.04zM15,30h33.04v1.04h-33.04zM14,31h23.04v1.04h-23.04zM14,32h21.04v1.04h-21.04zM0,33h34.04v1.04h-34.04zM0,34h34.04v1.04h-34.04zM0,35h34.04v1.04h-34.04zM0,36h33.04v1.04h-33.04zM0,37h33.04v1.04h-33.04zM0,38h33.04v1.04h-33.04zM0,39h35.04v1.04h-35.04zM0,40h35.04v1.04h-35.04zM0,41h35.04v1.04h-35.04zM0,42h35.04v1.04h-35.04zM0,43h35.04v1.04h-35.04zM0,44h35.04v1.04h-35.04zM0,45h35.04v1.04h-35.04zM0,46h35.04v1.04h-35.04zM0,47h35.04v1.04h-35.04z"/>
+      <path android:fillColor="#004d00" android:pathData="M10,21h1.04v1.04h-1.04zM0,22h10.04v1.04h-10.04zM11,22h2.04v1.04h-2.04zM13,23h2.04v1.04h-2.04zM15,24h1.04v1.04h-1.04zM15,25h1.04v1.04h-1.04zM15,26h1.04v1.04h-1.04zM15,27h1.04v1.04h-1.04zM15,28h1.04v1.04h-1.04zM15,29h1.04v1.04h-1.04zM14,30h1.04v1.04h-1.04zM13,31h1.04v1.04h-1.04zM37,31h11.04v1.04h-11.04zM0,32h14.04v1.04h-14.04zM35,32h1.04v1.04h-1.04zM34,33h1.04v1.04h-1.04zM34,34h1.04v1.04h-1.04zM34,35h1.04v1.04h-1.04zM33,36h1.04v1.04h-1.04zM33,37h1.04v1.04h-1.04zM33,38h2.04v1.04h-2.04zM35,39h1.04v1.04h-1.04zM35,40h1.04v1.04h-1.04zM35,41h1.04v1.04h-1.04zM35,42h1.04v1.04h-1.04zM35,43h1.04v1.04h-1.04zM35,44h1.04v1.04h-1.04zM35,45h1.04v1.04h-1.04zM35,46h1.04v1.04h-1.04zM35,47h1.04v1.04h-1.04z"/>
+      <path android:fillColor="#008d00" android:pathData="M10,22h1.04v1.04h-1.04zM10,23h1.04v1.04h-1.04zM14,24h1.04v1.04h-1.04zM14,25h1.04v1.04h-1.04zM11,26h4.04v1.04h-4.04zM9,27h6.04v1.04h-6.04zM0,28h15.04v1.04h-15.04zM0,29h15.04v1.04h-15.04zM0,30h14.04v1.04h-14.04zM0,31h13.04v1.04h-13.04zM38,32h10.04v1.04h-10.04zM39,35h9.04v1.04h-9.04zM34,36h2.04v1.04h-2.04zM38,36h10.04v1.04h-10.04zM34,37h14.04v1.04h-14.04zM35,38h13.04v1.04h-13.04zM36,39h12.04v1.04h-12.04zM36,40h12.04v1.04h-12.04zM36,41h12.04v1.04h-12.04zM36,42h12.04v1.04h-12.04zM36,43h12.04v1.04h-12.04zM36,44h12.04v1.04h-12.04zM36,45h12.04v1.04h-12.04zM36,46h12.04v1.04h-12.04zM36,47h12.04v1.04h-12.04z"/>
+      <path android:fillColor="#00b400" android:pathData="M0,23h10.04v1.04h-10.04zM11,23h2.04v1.04h-2.04zM0,24h14.04v1.04h-14.04zM0,25h14.04v1.04h-14.04zM0,26h11.04v1.04h-11.04zM0,27h9.04v1.04h-9.04zM36,32h2.04v1.04h-2.04zM35,33h13.04v1.04h-13.04zM35,34h13.04v1.04h-13.04zM35,35h4.04v1.04h-4.04zM36,36h2.04v1.04h-2.04z"/>
+      <group android:name="r20" android:pivotX="32" android:pivotY="20.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M30,20h1.04v1.04h-1.04zM33,20h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M31,20h2.04v1.04h-2.04z"/>
+      </group>
+      <group android:name="r21" android:pivotX="31.5" android:pivotY="21.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M29,21h1.04v1.04h-1.04zM33,21h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M30,21h3.04v1.04h-3.04z"/>
+      </group>
+      <group android:name="r22" android:pivotX="30.5" android:pivotY="22.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M28,22h1.04v1.04h-1.04zM32,22h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M29,22h3.04v1.04h-3.04z"/>
+      </group>
+      <group android:name="r23" android:pivotX="30" android:pivotY="23.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M27,23h1.04v1.04h-1.04zM32,23h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M28,23h4.04v1.04h-4.04z"/>
+      </group>
+      <group android:name="r24" android:pivotX="29" android:pivotY="24.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M25,24h1.04v1.04h-1.04zM32,24h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M26,24h6.04v1.04h-6.04z"/>
+      </group>
+      <group android:name="r25" android:pivotX="28" android:pivotY="25.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M24,25h1.04v1.04h-1.04zM31,25h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M25,25h6.04v1.04h-6.04z"/>
+      </group>
+      <group android:name="r26" android:pivotX="27.5" android:pivotY="26.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M23,26h1.04v1.04h-1.04zM31,26h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M24,26h7.04v1.04h-7.04z"/>
+      </group>
+      <group android:name="r27" android:pivotX="27" android:pivotY="27.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M22,27h1.04v1.04h-1.04zM31,27h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M23,27h8.04v1.04h-8.04z"/>
+      </group>
+      <group android:name="r28" android:pivotX="27" android:pivotY="28.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M22,28h1.04v1.04h-1.04zM31,28h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M23,28h8.04v1.04h-8.04z"/>
+      </group>
+      <group android:name="r29" android:pivotX="26.5" android:pivotY="29.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M21,29h1.04v1.04h-1.04zM31,29h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M22,29h9.04v1.04h-9.04z"/>
+      </group>
+      <group android:name="r30" android:pivotX="26" android:pivotY="30.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M20,30h1.04v1.04h-1.04zM31,30h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M21,30h10.04v1.04h-10.04z"/>
+      </group>
+      <group android:name="r31" android:pivotX="25.5" android:pivotY="31.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M19,31h1.04v1.04h-1.04zM31,31h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M20,31h11.04v1.04h-11.04z"/>
+      </group>
+      <group android:name="r32" android:pivotX="25" android:pivotY="32.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M18,32h1.04v1.04h-1.04zM31,32h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M19,32h12.04v1.04h-12.04z"/>
+      </group>
+      <group android:name="r33" android:pivotX="25" android:pivotY="33.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M18,33h1.04v1.04h-1.04zM31,33h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M19,33h12.04v1.04h-12.04z"/>
+      </group>
+      <group android:name="r34" android:pivotX="24.5" android:pivotY="34.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M17,34h1.04v1.04h-1.04zM31,34h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M18,34h13.04v1.04h-13.04z"/>
+      </group>
+      <group android:name="r35" android:pivotX="24" android:pivotY="35.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M16,35h1.04v1.04h-1.04zM31,35h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M17,35h14.04v1.04h-14.04z"/>
+      </group>
+      <group android:name="r36" android:pivotX="24.5" android:pivotY="36.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M16,36h1.04v1.04h-1.04zM32,36h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M17,36h15.04v1.04h-15.04z"/>
+      </group>
+      <group android:name="r37" android:pivotX="24" android:pivotY="37.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M15,37h1.04v1.04h-1.04zM32,37h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M16,37h16.04v1.04h-16.04z"/>
+      </group>
+      <group android:name="r38" android:pivotX="24" android:pivotY="38.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M15,38h1.04v1.04h-1.04zM32,38h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M16,38h16.04v1.04h-16.04z"/>
+      </group>
+      <group android:name="r39" android:pivotX="24" android:pivotY="39.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,39h1.04v1.04h-1.04zM33,39h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,39h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="r40" android:pivotX="24" android:pivotY="40.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,40h1.04v1.04h-1.04zM33,40h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,40h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="r41" android:pivotX="24" android:pivotY="41.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,41h1.04v1.04h-1.04zM33,41h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,41h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="r42" android:pivotX="24" android:pivotY="42.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,42h1.04v1.04h-1.04zM33,42h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,42h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="r43" android:pivotX="24" android:pivotY="43.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,43h1.04v1.04h-1.04zM33,43h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,43h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="r44" android:pivotX="24" android:pivotY="44.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,44h1.04v1.04h-1.04zM33,44h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,44h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="r45" android:pivotX="24" android:pivotY="45.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,45h1.04v1.04h-1.04zM33,45h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,45h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="r46" android:pivotX="24" android:pivotY="46.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,46h1.04v1.04h-1.04zM33,46h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,46h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="r47" android:pivotX="24" android:pivotY="47.5" android:scaleX="0">
+        <path android:fillColor="#3d2066" android:pathData="M14,47h1.04v1.04h-1.04zM33,47h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#a08bff" android:pathData="M15,47h18.04v1.04h-18.04z"/>
+      </group>
+      <group android:name="tree" android:pivotX="25" android:pivotY="24" android:scaleX="0" android:scaleY="0">
+        <path android:fillColor="#004d00" android:pathData="M23,11h3.04v1.04h-3.04zM21,12h1.04v1.04h-1.04zM27,12h2.04v1.04h-2.04zM28,13h1.04v1.04h-1.04zM20,14h1.04v1.04h-1.04zM28,14h1.04v1.04h-1.04zM20,15h1.04v1.04h-1.04zM29,15h1.04v1.04h-1.04zM20,16h1.04v1.04h-1.04zM29,16h1.04v1.04h-1.04zM20,17h1.04v1.04h-1.04zM29,17h1.04v1.04h-1.04zM21,18h1.04v1.04h-1.04zM28,18h1.04v1.04h-1.04zM22,19h1.04v1.04h-1.04zM27,19h1.04v1.04h-1.04zM23,20h4.04v1.04h-4.04z"/>
+        <path android:fillColor="#00b400" android:pathData="M22,12h3.04v1.04h-3.04zM26,12h1.04v1.04h-1.04zM21,13h7.04v1.04h-7.04zM21,14h7.04v1.04h-7.04zM22,15h3.04v1.04h-3.04z"/>
+        <path android:fillColor="#008d00" android:pathData="M25,12h1.04v1.04h-1.04zM21,15h1.04v1.04h-1.04zM25,15h4.04v1.04h-4.04zM21,16h8.04v1.04h-8.04zM21,17h8.04v1.04h-8.04zM22,18h6.04v1.04h-6.04zM23,19h4.04v1.04h-4.04z"/>
+        <path android:fillColor="#7a5200" android:pathData="M24,21h1.04v1.04h-1.04zM24,22h1.04v1.04h-1.04zM24,23h1.04v1.04h-1.04z"/>
+        <path android:fillColor="#5c3d02" android:pathData="M25,21h1.04v1.04h-1.04zM25,22h1.04v1.04h-1.04zM25,23h1.04v1.04h-1.04z"/>
+      </group>
+      <group android:name="bike" android:pivotX="25.5" android:pivotY="33.5" android:scaleX="0" android:scaleY="0">
+        <path android:fillColor="#ffffff" android:pathData="M24,31h2.04v1.04h-2.04zM28,31h1.04v1.04h-1.04zM23,32h1.04v1.04h-1.04zM26,32h2.04v1.04h-2.04zM21,33h3.04v1.04h-3.04zM25,33h1.04v1.04h-1.04zM28,33h2.04v1.04h-2.04zM20,34h1.04v1.04h-1.04zM24,34h2.04v1.04h-2.04zM27,34h1.04v1.04h-1.04zM30,34h1.04v1.04h-1.04zM21,35h3.04v1.04h-3.04zM27,35h3.04v1.04h-3.04z"/>
+      </group>
+    </vector>
+  </aapt:attr>
+  <target android:name="r20">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="480" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r21">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="456" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r22">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="432" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r23">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="408" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r24">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="384" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r25">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="360" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r26">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="336" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r27">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="312" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r28">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="288" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r29">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="264" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r30">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="240" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r31">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="216" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r32">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="192" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r33">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="168" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r34">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="144" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r35">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="120" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r36">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="96" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r37">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="72" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r38">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="48" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r39">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="24" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r40">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r41">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r42">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r43">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r44">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r45">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r46">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="r47">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="0" android:duration="210" android:interpolator="@android:interpolator/decelerate_cubic"/>
+    </aapt:attr>
+  </target>
+  <target android:name="tree">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+          <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="330" android:duration="360" android:interpolator="@android:anim/overshoot_interpolator"/>
+          <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1" android:startOffset="330" android:duration="360" android:interpolator="@android:anim/overshoot_interpolator"/>
+      </set>
+    </aapt:attr>
+  </target>
+  <target android:name="bike">
+    <aapt:attr name="android:animation">
+      <set android:ordering="together">
+          <objectAnimator android:propertyName="scaleX" android:valueFrom="0" android:valueTo="1" android:startOffset="520" android:duration="320" android:interpolator="@android:anim/overshoot_interpolator"/>
+          <objectAnimator android:propertyName="scaleY" android:valueFrom="0" android:valueTo="1" android:startOffset="520" android:duration="320" android:interpolator="@android:anim/overshoot_interpolator"/>
+      </set>
+    </aapt:attr>
+  </target>
+</animated-vector>
