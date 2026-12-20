@@ -19,7 +19,7 @@ Everything runs on the phone, with no server and no signal needed. Set it up for
 - **Bike, e-bike or walking**, with stops along the way, and **round trips** of 30 to 90 minutes from wherever you are.
 - **Turn-by-turn guiding** with spoken turns in the region's language, a buzz before turns for the phone in your pocket, rerouting when you go another way, and a small floating map when you switch apps.
 - **Search** for places, streets, addresses and postcodes, all on the phone.
-- **Your rides**, recorded on the phone, with your best times on trips you repeat, and a **"new streets" goal** that leans towards streets you haven't ridden yet. Share any ride as GPX.
+- **Your rides**, recorded on the phone (with the record button, or whenever you're guided), with your best times on trips you repeat, and a **"new streets" goal** that leans towards streets you haven't ridden yet. Share any ride as GPX.
 - **Works with no signal.** The map, routing and search come as one download (a couple of hundred MB for a big city) and stay on the phone.
 - **Lite mode** for long rides: a true-black screen, as dim as it goes after dark, GPS every few seconds. It comes on by itself with battery saver.
 - **Updates itself** from your repo's releases, never in the middle of a ride.
