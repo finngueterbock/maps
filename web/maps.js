@@ -232,21 +232,21 @@ function layers() {
   for (let a = -150; a <= 150; a += 10) if (!map.hasImage(`tx${a}`)) map.addImage(`tx${a}`, roadArrow(a), { pixelRatio: 2 });
   if (!map.hasImage('tag')) map.addImage('tag', tagIcon(), { pixelRatio: 2, stretchX: [[26, 30]], stretchY: [[25, 29]], content: [18, 11, 38, 43] });
   // each turn: a round arrow badge on the route at the junction, and the street you turn onto in a slim pill beside it,
-  // on whichever side is clear. Only zoomed in on the route (and guiding): the overview stays clean. Turns onto long stretches first.
-  const ARROW_Z = ['interpolate', ['exponential', 1.6], ['zoom'], 15, 1.05, 16, 1.45, 17, 1.9, 18, 2.5];     // grows with the roads
+  // on whichever side is clear. From about a borough across, turns onto long stretches first; the overview of a whole trip stays clean.
+  const ARROW_Z = ['interpolate', ['exponential', 1.6], ['zoom'], 13.2, 0.7, 15, 1.05, 16, 1.45, 17, 1.9, 18, 2.5];     // grows with the roads
   const arrow = (id, minzoom, filter) => add({ id, type: 'symbol', source: 'turns', minzoom, filter, layout: {
     'icon-image': ['concat', 'tx', ['to-string', ['coalesce', ['get', 'a'], 0]]], 'icon-size': ARROW_Z, 'icon-rotate': ['coalesce', ['get', 'b'], 0],
     'icon-rotation-alignment': 'map', 'icon-pitch-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'symbol-sort-key': ['-', 0, ['get', 'leg']] } });
   const tag = (id, minzoom, filter) => add({ id, type: 'symbol', source: 'turns', minzoom, filter: ['all', filter, ['!=', ['get', 'n'], '']], layout: {
     'text-field': ['get', 'n'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12.5, 14, 13.5, 16, 15, 18, 16], 'text-max-width': 11, 'text-line-height': 1.15,
-    'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 15, 2, 16, 2.5, 17, 3, 18, 3.6], 'text-justify': 'auto', 'text-padding': 6,
+    'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 13.2, 1.6, 15, 2, 16, 2.5, 17, 3, 18, 3.6], 'text-justify': 'auto', 'text-padding': 6,
     'icon-image': 'tag', 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 4, 1, 4], 'symbol-sort-key': ['-', 0, ['get', 'leg']] },
     paint: { 'text-color': MAPC.label } });
-  arrow('turn-arrow-big', 15, ['>=', ['get', 'leg'], 350]); arrow('turn-arrow-all', 15.5, ['<', ['get', 'leg'], 350]);
-  tag('turn-big', 15, ['>=', ['get', 'leg'], 350]);
-  tag('turn-all', 15.5, ['<', ['get', 'leg'], 350]);
+  arrow('turn-arrow-big', 13.2, ['>=', ['get', 'leg'], 350]); arrow('turn-arrow-all', 14.75, ['<', ['get', 'leg'], 350]);
+  tag('turn-big', 13.2, ['>=', ['get', 'leg'], 350]);
+  tag('turn-all', 14.75, ['<', ['get', 'leg'], 350]);
   if (!map.hasImage('blk')) map.addImage('blk', { width: 22, height: 22, data: new Uint8Array(22 * 22 * 4) });
-  add({ id: 'turn-block', type: 'symbol', source: 'turnblk', minzoom: 15, layout: { 'icon-image': 'blk', 'icon-allow-overlap': true } });     // unseen, placed first: the pills go round them
+  add({ id: 'turn-block', type: 'symbol', source: 'turnblk', minzoom: 13.2, layout: { 'icon-image': 'blk', 'icon-allow-overlap': true } });     // unseen, placed first: the pills go round them
   if (!map.hasImage('sel-pin')) map.addImage('sel-pin', selPin(), { pixelRatio: 2 });
   const ico = map.getLayer('pois') ? map.getLayoutProperty('pois', 'icon-image') : null;
   add({ id: 'sel-pin', type: 'symbol', source: 'sel', layout: { 'icon-image': 'sel-pin', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });

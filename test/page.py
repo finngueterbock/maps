@@ -139,6 +139,23 @@ def suggestions(a):
     a.g.click('#sug-x'); a.w(400); check('not that: gone', not a.vis('sug')); a.g.click('#toast button'); a.w(200); check('and a way to stop them for good', a.E('SET.sugs') is False)
 
 
+
+def pictures(p, a_, b_):
+    """the README's pictures, between two places anyone might go: light first, then dark and battery saver"""
+    def ready(theme='light', lite=False):
+        a = Page(p, theme=theme); a.g.set_viewport_size({'width': 412, 'height': 915}); a.E(f"SET.palette = 'violet'; SET.lite = {json.dumps(lite)}; save(); liteNow(); restyle()"); a.w(600)
+        at = a.region['centre'][::-1]; h, to = (a.E(f"offFind({json.dumps(q)}, {at})")[0] for q in (a_, b_)); a.loc(h['lat'], h['lon']); a.w(400)
+        a.E('S.to = %s; plan()' % json.dumps(dict(name=to['name'], kind=to['kind'], lat=to['lat'], lon=to['lon']))); a.g.wait_for_function('S.res && S.res.options', timeout=30000); a.w(2500); return a, h, to
+    def ride(a, on=0.3):     # along the route to a little before a turn
+        a.E("$('go').click()"); a.w(1200); m = a.E(f"(() => {{ const l = S.nav.o.steps.filter(s => s.kind === 'turn' && s.m > S.nav.o.metres * {on} && Math.abs(s.a) > 60 && !/^the /.test(s.onto)); return l[0].m; }})()")
+        for back in (160, 150, 140, 130, 120): x, y, b = a.E(f"[...posAt(S.nav.o.line, S.nav.c, {m - back}), lineBrg(S.nav, {m - back})]"); a.E('S.nav.m = 0; S.nav.i = 1'); a.loc(y, x, spd=5.3, brg=b); a.w(700)
+        a.w(2500)
+    a, h, to = ready(); a.shot('plan')
+    ride(a); a.shot('guide'); a.E('navMore(true)'); a.w(800); a.shot('pane'); a.close()
+    a, h, to = ready(); a.g.evaluate(MADE, [h, to]); a.E("$('sheet-x').click(); openYou()"); a.w(1500); a.shot('you'); a.E("document.querySelector('#you-trips li button').click()"); a.w(1200); a.shot('trip'); a.close()
+    a, h, to = ready('dark'); ride(a); a.shot('dark'); a.close()
+    a, h, to = ready('dark', True); ride(a); a.shot('saver'); check('pictures taken', not a.errs, a.errs[:3]); a.close()
+
 def options(p):
     """settings where they're used, and lite mode with battery saver: on by itself, and off when you say so"""
     a = Page(p, theme='auto'); row = lambda k: a.E(f"document.querySelector('#settings [data-opt=\"{k}\"] em').textContent")
@@ -186,6 +203,7 @@ def options(p):
 
 
 with sync_playwright() as p:
+    if '--pictures' in sys.argv: k = sys.argv.index('--pictures'); pictures(p, *sys.argv[k + 1:k + 3]); sys.exit(1 if bad else 0)
     if '--options' in sys.argv: options(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     repeats(p)
     if not ONLY: options(p)

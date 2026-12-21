@@ -7,10 +7,12 @@ Android app for cycling and walking routes. Routing, search and the map all run 
 I built it because I wanted routes that match how I ride: quiet streets, decent bike lanes, lit roads at night. It's a personal project and the defaults are my taste, but the weights are all in one file and it can be built for other cities.
 
 <p>
-<img src="docs/screenshots/plan.webp" width="200" alt="Route options">
-<img src="docs/screenshots/guide.webp" width="200" alt="Navigation">
-<img src="docs/screenshots/you.webp" width="200" alt="Rides and stats">
-<img src="docs/screenshots/light.webp" width="200" alt="Light theme">
+<img src="docs/screenshots/plan.webp" width="240" alt="Route options">
+<img src="docs/screenshots/guide.webp" width="240" alt="Navigation">
+<img src="docs/screenshots/pane.webp" width="240" alt="Trip options while navigating">
+<img src="docs/screenshots/you.webp" width="240" alt="Rides and stats">
+<img src="docs/screenshots/dark.webp" width="240" alt="Navigation, dark">
+<img src="docs/screenshots/saver.webp" width="240" alt="Navigation, battery saver mode">
 </p>
 
 ## Features
@@ -23,7 +25,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - Ride recording, with stats, GPX export, and maps of every ride and street you've been down
 - Trips you repeat, Strava style: your times plotted by date and by when you leave, and your speed along the way against your usual
 - Material You colours from your wallpaper, or pick a theme
-- Low-power mode with a black screen
+- Battery saver mode with a black screen, on its own switch or with the phone's
 - Updates itself from GitHub releases
 
 ## Install

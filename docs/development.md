@@ -53,6 +53,7 @@ pip install playwright && python -m playwright install chromium
 python test/page.py http://localhost:8000     # the page end to end in a headless phone-sized browser
 python test/page.py http://localhost:8000 --shots shots/    # and screenshots
 python test/page.py http://localhost:8000 --repeats          # just the trips you repeat, on made-up rides (20 seconds)
+python test/page.py --shots shots/ --pictures "Camden Town" "Tate Modern"    # the pictures for the README, between two places
 ```
 
 The [Check workflow](../.github/workflows/check.yml) runs all of these on every push, on the Liechtenstein test region, and builds the app.
