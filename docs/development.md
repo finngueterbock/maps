@@ -116,7 +116,7 @@ To see the page's console and inspect it, open `chrome://inspect` in Chrome on t
 | Spoken turns | `say()` calls in `web/maps.js`, spoken by `MainActivity` |
 | Costs | `pipeline/costs.py` (see [routing.md](routing.md)) |
 | GPS and recording | `MainActivity.java`, `RideService.java` |
-| Downloads and updates | `Data.java`, `Updater.java` |
+| Downloads and updates | `Data.java`, `Updater.java`, `Fetch.java` (the background jobs and their notifications) |
 
 ## Style
 

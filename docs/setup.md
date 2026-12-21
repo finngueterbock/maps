@@ -63,7 +63,7 @@ Old releases are tidied away automatically: the newest three are kept.
 
 On the phone, open your fork's **Releases** page (`https://github.com/YOU/maps/releases/latest`) and tap **maps.apk**. Android asks whether your browser may install apps: allow it, then install.
 
-Open **maps**. It offers to download the map for your city, and asks for your location. Wi-Fi is best: it's a couple of hundred MB for a big city. Once it's done, everything works with no signal.
+Open **maps**. It offers to download the map for your city, and asks for your location. Wi-Fi is best: it's a couple of hundred MB for a big city. You can leave the app while it downloads: a notification shows how far it's got, with a **Stop** button. Once it's done, everything works with no signal.
 
 Android may warn that the app is from an unknown developer, or offer to scan it with Play Protect: that's because it doesn't come from the Play Store. Scanning it is fine.
 

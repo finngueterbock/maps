@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
     <application
         android:label="maps"
         android:icon="@mipmap/ic_launcher"
@@ -47,6 +48,9 @@
             </intent-filter>
         </activity>
         <service android:name=".RideService" android:exported="false" android:foregroundServiceType="location" />
+        <!-- downloads that carry on when you leave the app -->
+        <service android:name=".Fetch" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".Fetch$Stop" android:exported="false" />
         <!-- updating itself from the project's releases -->
         <service android:name=".Updater$Job" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".Updater$Done" android:exported="false" />

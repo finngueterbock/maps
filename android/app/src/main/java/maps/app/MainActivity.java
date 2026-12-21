@@ -119,6 +119,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         Data.settle(this);
         Data.apply(this, Data.city(this));     // newer map data fetched last time goes into use now, before the page opens
         Data.checkSoon(this);
+        Data.resume(this);
         shortcuts();
         take(getIntent());
         Updater.schedule(this);
@@ -200,7 +201,7 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
     @Override protected void onResume() {
         super.onResume(); Updater.run(this, "open"); web.onResume(); watch(true);
-        getSystemService(android.app.NotificationManager.class).cancel(3);     // "maps is updated" or "a new version is ready": you're here now
+        getSystemService(android.app.NotificationManager.class).cancel(3); Fetch.clear(this);     // "maps is updated" or "a new version is ready": you're here now
         // battery saver on or off: the page goes into lite mode with it
         if (saverRx == null) { saverRx = new android.content.BroadcastReceiver() { @Override public void onReceive(android.content.Context c, Intent i) { pushSaver(); } };
             registerReceiver(saverRx, new android.content.IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), RECEIVER_NOT_EXPORTED); }
@@ -357,8 +358,12 @@ public class MainActivity extends Activity implements SensorEventListener {
             Store.send(MainActivity.this, kind, name, data);
         }
         @JavascriptInterface public String data() { return Data.status(MainActivity.this); }
-        @JavascriptInterface public void dataGet() { Data.get(MainActivity.this); }
-        @JavascriptInterface public void dataStop() { Data.halt(); }
+        @JavascriptInterface public void dataGet() {
+            Data.get(MainActivity.this, true);
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)     // how far it's got shows there
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3));
+        }
+        @JavascriptInterface public void dataStop() { Data.halt(MainActivity.this); }
         @JavascriptInterface public void dataCheck() { Data.check(MainActivity.this); }
         @JavascriptInterface public void dataApply() { if (Data.apply(MainActivity.this, Data.city(MainActivity.this))) runOnUiThread(MainActivity.this::load); }
         /** Change city (by its slug), and whether the page picks it by where you are; the page opens again on the new one. */

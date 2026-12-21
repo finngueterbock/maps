@@ -30,6 +30,8 @@ import java.net.URL;
  *  version when there is one and puts it on when you leave the app, never during a ride. Android allows this without
  *  asking each time, once maps may "install unknown apps". Updates only install over a build signed with the same key. */
 final class Updater {
+    static volatile boolean stop;            // Android wants the job to end
+    static volatile String held;             // an update waiting for a map download to finish, and why it was run
     static volatile boolean foreground;      // the app is on screen: wait, so it isn't closed under you
     private static volatile boolean busy;
     private static final int JOB = 7;
@@ -49,13 +51,13 @@ final class Updater {
         Context a = c.getApplicationContext();
         if (BuildConfig.DATA_URL.isEmpty()) return;     // a local build: nowhere to update from
         if ("open".equals(why) && System.currentTimeMillis() - prefs(a).getLong("checked", 0) < 20 * 60000) return;
-        new Thread(() -> go(a, why), "update").start();
+        if (!busy) Fetch.app(a, why);     // in the background, so it carries on if you leave
     }
 
     /** Blocking: check, fetch and maybe install. Returns once done (the job waits on it). */
     static void go(Context c, String why) {
         if (busy) return;
-        busy = true;
+        busy = true; stop = false;
         SharedPreferences p = prefs(c);
         try {
             int latest = p.getInt("latest", 0);
@@ -68,7 +70,7 @@ final class Updater {
             File f = apk(c, latest);
             if (p.getInt("ready", 0) != latest || !f.exists()) {
                 tidy(c, latest); File part = new File(f.getPath() + ".part");
-                download(BuildConfig.DATA_URL + "maps.apk", part);
+                download(c, BuildConfig.DATA_URL + "maps.apk", part, "Downloading maps build " + latest);
                 String sha = p.getString("sha", "");
                 if (!sha.isEmpty() && !sha.equalsIgnoreCase(Data.hash(part))) { part.delete(); throw new Exception("download didn't match"); }
                 if (!part.renameTo(f)) throw new Exception("couldn't keep the download");
@@ -76,12 +78,14 @@ final class Updater {
                 Store.log(c, "update", "downloaded", Store.obj("version", latest, "why", why));
             }
             if (RideService.running) { Store.log(c, "update", "waiting for the ride to end"); return; }
+            if (Data.busy) { held = "now".equals(why) ? why : "closed"; Store.log(c, "update", "waiting for the map download"); return; }     // installing would cut it off
             if (!allowed(c)) { Store.log(c, "update", "needs the install permission"); return; }
             if (foreground && !"now".equals(why)) { Store.log(c, "update", "ready, goes on when you leave the app"); return; }
             install(c, f, latest, "now".equals(why));
         } catch (Exception e) {
             p.edit().putString("error", String.valueOf(e.getMessage())).apply();
             Store.log(c, "update", "failed", Store.err(e));
+            if ("now".equals(why)) Fetch.note(c, "maps didn't update", "Tap to try again, in Settings");
         } finally { busy = false; }
     }
 
@@ -136,10 +140,10 @@ final class Updater {
     /** Every few hours in the background too, so it's up to date before you next open it. */
     public static class Job extends JobService {
         @Override public boolean onStartJob(JobParameters jp) {
-            new Thread(() -> { go(getApplicationContext(), "job"); jobFinished(jp, false); }, "update-job").start();
+            new Thread(() -> { go(getApplicationContext(), "job"); getSystemService(NotificationManager.class).cancel(Fetch.APP); jobFinished(jp, false); }, "update-job").start();
             return true;
         }
-        @Override public boolean onStopJob(JobParameters jp) { return false; }
+        @Override public boolean onStopJob(JobParameters jp) { stop = true; return false; }
     }
 
     static void schedule(Context c) {
@@ -175,9 +179,11 @@ final class Updater {
         HttpURLConnection h = open(url);
         try (InputStream in = h.getInputStream()) { return in.readAllBytes(); } finally { h.disconnect(); }
     }
-    private static void download(String url, File to) throws Exception {
+    private static void download(Context c, String url, File to, String title) throws Exception {
         HttpURLConnection h = open(url);
-        try (InputStream in = h.getInputStream(); OutputStream o = new FileOutputStream(to)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); }
-        finally { h.disconnect(); }
+        try (InputStream in = h.getInputStream(); OutputStream o = new FileOutputStream(to)) {
+            byte[] b = new byte[65536]; int n; long got = 0, size = h.getContentLengthLong();
+            while ((n = in.read(b)) > 0) { if (stop) throw new Exception("stopped"); o.write(b, 0, n); got += n; Fetch.show(c, Fetch.APP, title, got, size); }
+        } finally { h.disconnect(); }
     }
 }

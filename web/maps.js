@@ -1620,7 +1620,7 @@ function showCity() {
 function dataNow() { try { return JSON.parse(N.data()); } catch { return { have: false }; } }
 function showData() {
   const d = dataNow(); const t = $('data-text'); const b = $('data-get');
-  if (d.busy) { t.textContent = d.size ? `Downloading… ${Math.round((100 * d.got) / Math.max(1, d.size))}% of ${mb(d.size)}` : 'Checking…'; b.textContent = 'Stop'; setTimeout(() => { if (optNow === 'data') showData(); }, 800); }
+  if (d.busy) { t.textContent = d.paused ? `Waiting for a connection${d.size ? `. ${Math.round((100 * d.got) / d.size)}% done` : ''}` : d.size ? `Downloading… ${Math.round((100 * d.got) / Math.max(1, d.size))}% of ${mb(d.size)}` : 'Checking…'; b.textContent = 'Stop'; setTimeout(() => { if (optNow === 'data') showData(); }, 800); }
   else if (d.ready) { t.textContent = `Newer map data is downloaded. It goes on next time maps opens.`; b.textContent = 'Use it now'; }
   else if (d.have) { t.textContent = `${REGION.name}, made ${dateOf(d.stamp)}. ${mb(d.bytes)} on the phone.${d.newer ? ` A newer version is out${d.newerBytes ? ` (${mb(d.newerBytes)} to get)` : ''}.` : ''}${d.error ? ` Last check: ${d.error}` : ''}`; b.textContent = d.newer ? 'Update' : 'Check'; }
   else { t.textContent = `${REGION.name}: the map, routing and search, about ${d.size ? mb(d.size) : 'a few hundred MB'}.${d.error ? ` Last try: ${d.error}` : ''}`; b.textContent = 'Download'; }
@@ -1638,7 +1638,7 @@ function welcome() {
   const t = $('wel-text'); const b = $('wel-get'); const bar = $('wel-bar');
   if (d.have) { t.textContent = 'Ready. Opening the map…'; b.hidden = true; bar.style.width = '100%'; setTimeout(() => N.reload(), 600); return; }
   b.hidden = false; bar.parentElement.hidden = !d.busy;
-  if (d.busy) { bar.style.width = `${d.size ? Math.round((100 * d.got) / d.size) : 2}%`; t.textContent = d.size ? `Downloading… ${mb(d.got)} of ${mb(d.size)}` : 'Starting…'; b.textContent = 'Stop'; }
+  if (d.busy) { bar.style.width = `${d.size ? Math.round((100 * d.got) / d.size) : 2}%`; t.textContent = d.paused ? `Waiting for a connection${d.size ? `. ${mb(d.got)} of ${mb(d.size)} done` : ''}` : d.size ? `Downloading… ${mb(d.got)} of ${mb(d.size)}. You can leave the app, it carries on` : 'Starting…'; b.textContent = 'Stop'; }
   else { t.textContent = `The map, routing and search for ${REGION.name} come as one download${d.size || REGION.bytes ? ` of ${mb(d.size || REGION.bytes)}` : ''}. Wi-Fi is best. After that, everything works with no signal.${d.error ? ` Last try: ${d.error}` : ''}`; b.textContent = 'Download the map'; }
   b.onclick = () => { log('tap', { b: 'welcome download', what: b.textContent }); if (b.textContent === 'Stop') N.dataStop(); else N.dataGet(); clearTimeout(welcomeT); welcomeT = setTimeout(welcome, 300); };
   welcomeT = setTimeout(welcome, d.busy ? 700 : 3000);

@@ -29,7 +29,7 @@ import java.util.Map;
  * straight away, the first time, or when you ask). Each city's data stays on the phone when you change to another.
  */
 final class Data {
-    static volatile boolean busy, stop;
+    static volatile boolean busy, stop, paused;     // paused: waiting for a connection
     static volatile long got, size;
     static volatile String error;
     private static volatile String fetching = "", waiting = "";     // the city being downloaded (one at a time), and the one to download next
@@ -124,7 +124,7 @@ final class Data {
         boolean newer = here != null && there != null && there.has("stamp") && !there.optString("stamp").equals(here.optString("stamp"));
         boolean ready = new File(next(c, city), "data.json").exists();
         return Store.obj("have", here != null, "stamp", here == null ? "" : here.optString("stamp"), "bytes", bytes, "busy", mine, "got", got,
-            "size", wait ? 0 : mine ? size : (there != null && there.has("files") ? (here == null ? toFetch(c, city, there) : 0) : 0),
+            "paused", wait && paused, "size", mine ? size : (there != null && there.has("files") ? (here == null ? toFetch(c, city, there) : 0) : 0),
             "newer", newer && !ready, "newerBytes", newer && there != null ? toFetch(c, city, there) : 0, "ready", ready,
             "checked", p.getLong("checked:" + city, 0), "error", error, "source", BuildConfig.DATA_URL.isEmpty() ? "" : BuildConfig.DATA_URL).toString();
     }
@@ -156,7 +156,7 @@ final class Data {
                 JSONObject m = manifest(c, city); error = null; JSONObject here = read(new File(dir(c, city), "data.json"));
                 // newer data than the phone has: fetch it now if that's on Wi-Fi (it goes into use next time the app opens)
                 boolean newer = here != null && !m.optString("stamp").equals(here.optString("stamp")) && !new File(next(c, city), "data.json").exists();
-                if (newer && !busy && city.equals(city(c)) && !metered(c)) { Store.log(c, "data", "newer data, fetching on wi-fi", Store.obj("stamp", m.optString("stamp"))); get(c); }
+                if (newer && !busy && city.equals(city(c)) && !metered(c)) { Store.log(c, "data", "newer data, fetching on wi-fi", Store.obj("stamp", m.optString("stamp"))); get(c, false); }
             } catch (Exception e) { if (city.equals(city(c))) error = String.valueOf(e.getMessage()); Store.log(c, "data", "check failed", Store.err(e)); }
         }, "data-check").start();
     }
@@ -165,18 +165,41 @@ final class Data {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class); return cm == null || cm.isActiveNetworkMetered();
     }
 
-    /** Fetch the latest data for the city in use: what changed, carrying on from where an earlier try stopped. If another
-     *  city is downloading, that one stops first (it carries on from there when it's asked for again). */
-    static void get(Context c) {
+    /** Fetch the latest data for the city in use: what changed, carrying on from where an earlier try stopped. It goes on in
+     *  the background (see Fetch). If another city is downloading, that one stops first (it carries on from there when it's
+     *  asked for again). asked: by you, rather than by itself on Wi-Fi. */
+    static void get(Context c, boolean asked) {
         String city = city(c);
-        if (waiting.equals(city) || busy && !stop && fetching.equals(city)) return;
-        waiting = city; stop = true;
-        new Thread(() -> { synchronized (ONE) { fetchAll(c, city); } }, "data-get").start();
+        if (waiting.equals(city) && !paused || busy && !stop && fetching.equals(city)) return;
+        prefs(c).edit().putString("want", city).putBoolean("asked", asked).commit();
+        if (!paused || !waiting.equals(city)) { got = 0; size = 0; }
+        waiting = city; paused = false; stop = true; error = null;
+        JSONObject m = null; try { m = new JSONObject(prefs(c).getString("remote:" + city, "{}")); } catch (Exception ignored) { }
+        Fetch.map(c, city, m == null ? 0 : toFetch(c, city, m), asked);
     }
-    static void halt() { waiting = ""; stop = true; }
-    private static void fetchAll(Context c, String city) {
-        if (!waiting.equals(city)) return;     // stopped, or another city asked for, while waiting
-        if (!city.equals(city(c))) { waiting = ""; return; }     // changed again while waiting
+    /** Called off by you. */
+    static void halt(Context c) { waiting = ""; paused = false; stop = true; prefs(c).edit().remove("want").commit(); Fetch.cancel(c, Fetch.MAP); }
+    /** Android stopped the job; again: it'll start it again when it can. */
+    static void pause(String city, boolean again) { if (again) { waiting = city; paused = true; } stop = true; }
+    /** One that was under way when the phone restarted or the app was closed for good: carry on, now you're back. */
+    static void resume(Context c) {
+        String want = prefs(c).getString("want", "");
+        if (want.isEmpty() || busy || Fetch.pending(c, Fetch.MAP)) return;
+        if (want.equals(city(c))) get(c, prefs(c).getBoolean("asked", true)); else prefs(c).edit().remove("want").apply();
+    }
+    static String title(Context c, String city) { JSONObject o = about(c, city); return "Downloading the " + (o == null ? "" : o.optString("name") + " ") + "map"; }
+    /** The download itself, on the job's thread. True: the connection failed, so try again in a while. */
+    static boolean work(Context c, String city, boolean asked) {
+        boolean again;
+        synchronized (ONE) { again = fetchAll(c, city, asked); }
+        String held = Updater.held;     // an update that waited for this
+        if (!again && held != null) { Updater.held = null; Updater.run(c, held); }
+        return again;
+    }
+    private static boolean fetchAll(Context c, String city, boolean asked) {
+        SharedPreferences pr = prefs(c);
+        if (!city.equals(pr.getString("want", ""))) return false;     // stopped, or another city asked for, while waiting
+        paused = false;
         stop = false; error = null; got = 0; size = 0; fetching = city; busy = true; waiting = "";
         try {
             JSONObject m = manifest(c, city); File nx = next(c, city); nx.mkdirs();
@@ -192,11 +215,26 @@ final class Data {
             }
             try (FileOutputStream o = new FileOutputStream(new File(nx, "data.json"))) { o.write(m.toString().getBytes(StandardCharsets.UTF_8)); }
             Store.log(c, "data", "fetched", Store.obj("city", city, "stamp", m.optString("stamp")));
-            if (!have(c, city)) apply(c, city);     // the first time: straight into use
+            if (city.equals(pr.getString("want", ""))) pr.edit().remove("want").commit();
+            boolean first = !have(c, city); if (first) apply(c, city);     // the first time: straight into use
+            if (asked) Fetch.note(c, "The " + about(c, city).optString("name") + " map is " + (first ? "ready" : "up to date"), "Tap to open maps");
         } catch (Exception e) {
-            error = "stopped".equals(e.getMessage()) || !city.equals(city(c)) ? null : String.valueOf(e.getMessage());
-            Store.log(c, "data", "fetch stopped", Store.obj("city", city, "got", got, "error", error));
+            boolean cut = "stopped".equals(e.getMessage()), net = !cut && dropped(e);
+            Store.log(c, "data", "fetch stopped", Store.obj("city", city, "got", got, "again", net, "error", cut ? null : String.valueOf(e)));
+            if (net) { waiting = city; paused = true; return true; }
+            if (!cut) {
+                if (city.equals(pr.getString("want", ""))) pr.edit().remove("want").commit();
+                if (city.equals(city(c))) error = String.valueOf(e.getMessage());
+                if (asked) Fetch.note(c, "The map didn't download", e.getMessage() + ". Tap to try again");
+            }
         } finally { busy = false; }
+        return false;
+    }
+
+    /** The connection, rather than something trying again won't fix. */
+    private static boolean dropped(Exception e) {
+        return e instanceof java.net.SocketException || e instanceof java.net.UnknownHostException || e instanceof java.net.SocketTimeoutException
+            || e instanceof javax.net.ssl.SSLException || e instanceof java.net.ProtocolException || e instanceof java.io.EOFException;
     }
 
     private static void fetch(Context c, String city, String name, long bytes, String sha, File to) throws Exception {
@@ -210,8 +248,8 @@ final class Data {
         if (code == 200) from = 0; else if (code != 206) throw new IOException(name + ": " + code);
         p.edit().putString("part:" + city + "/" + name, sha).apply(); got += from;
         try (InputStream in = h.getInputStream(); FileOutputStream out = new FileOutputStream(part, from > 0)) {
-            byte[] b = new byte[1 << 16]; int n;
-            while ((n = in.read(b)) > 0) { if (stop) throw new IOException("stopped"); out.write(b, 0, n); got += n; }
+            String title = title(c, city); byte[] b = new byte[1 << 16]; int n;
+            while ((n = in.read(b)) > 0) { if (stop) throw new IOException("stopped"); out.write(b, 0, n); got += n; Fetch.show(c, Fetch.MAP, title, got, size); }
         } finally { h.disconnect(); }
         if (part.length() != bytes) throw new IOException(name + ": got " + part.length() + " of " + bytes + " bytes");
         if (!sha.equals(hash(part))) { part.delete(); throw new IOException(name + " didn't match its checksum, try again"); }
