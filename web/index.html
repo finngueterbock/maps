@@ -171,6 +171,7 @@
     <label class="set"><span>Lite mode<small>Saves battery: true black screen, as dim as it goes after dark (a little brighter for each turn), GPS every few seconds, flat map. Comes on by itself with battery saver</small></span><input type="checkbox" id="lite"></label>
     <p class="sec">Map</p>
     <label class="set"><span>Show your streets<small>Everywhere you've ridden or walked</small></span><input type="checkbox" id="streets"></label>
+    <div class="set col"><span>City<small id="city-text"></small></span><div class="row chips" id="city" role="radiogroup" aria-label="City"></div></div>
     <div class="set"><span>Map data<small id="data-text"></small></span><button type="button" id="data-get" class="pill ghost">Check</button></div>
     <p class="sec">Search</p>
     <div class="set"><span>Recent searches<small id="recent-text"></small></span><button type="button" id="recent-clear" class="pill ghost">Clear</button></div>
@@ -220,11 +221,12 @@
   <p class="lede" id="pe-where"></p>
   <div class="row"><button type="button" id="pe-save" class="pill go big">Save</button><button type="button" id="pe-go" class="pill ghost">Go here</button><button type="button" id="pe-del" class="pill ghost">Remove</button></div>
 </section>
-<!-- the first time: the map data for the region, as one download -->
+<!-- the first time: the map data for the city, as one download, and which city -->
 <section id="welcome" class="glass welcome" hidden>
   <img src="/icon.png" alt="" class="wel-icon" width="72" height="72">
   <h2 class="title">maps for <span id="wel-name"></span></h2>
   <p class="lede" id="wel-text"></p>
+  <div class="row chips" id="wel-city" role="radiogroup" aria-label="City"></div>
   <div class="wel-track" hidden><i id="wel-bar"></i></div>
   <button type="button" id="wel-get" class="pill go big">Download the map</button>
 </section>

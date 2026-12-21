@@ -42,21 +42,23 @@ tasks.register('copyWeb', Copy) {
     from(rootProject.file('../web')) { exclude 'region.js' }
     into layout.buildDirectory.dir('generated/web/web')
 }
-// which region the app is for, before it has downloaded any data: from the data build if there is one, else region.json
-tasks.register('regionInfo') {
-    def built = rootProject.file('../out/data/region.json'); def conf = rootProject.file('../region.json')
-    def out = layout.buildDirectory.file('generated/web/region.json')
-    inputs.files(conf); if (built.exists()) inputs.files(built); outputs.file(out)
+// the cities the app offers: the ones built in out/data (a folder each), or if there are none, the ones in regions/
+tasks.register('cityInfo') {
+    def data = rootProject.file('../out/data'); def conf = rootProject.file('../regions')
+    def out = layout.buildDirectory.file('generated/web/cities.json')
+    outputs.upToDateWhen { false }; outputs.file(out)
     doLast {
-        def text
-        if (built.exists()) text = built.text
-        else {
-            def r = new groovy.json.JsonSlurper().parse(conf); def b = r.bbox
-            text = groovy.json.JsonOutput.toJson([name: r.name, language: r.language ?: 'en', voice: r.voice ?: 'en-GB',
-                centre: b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [0, 51.5]])
+        def js = new groovy.json.JsonSlurper()
+        def list = (data.listFiles() ?: []).findAll { new File(it, 'data.json').exists() }.sort { it.name }.collect { d ->
+            js.parse(new File(d, 'region.json')) + [slug: d.name, bytes: js.parse(new File(d, 'data.json')).files.sum { it.bytes }]
         }
-        out.get().asFile.text = text
+        if (!list) list = conf.listFiles().findAll { it.name.endsWith('.json') }.sort { it.name }.collect { f ->
+            def r = js.parse(f); def b = r.bbox
+            [name: r.name, slug: r.slug, bbox: b, language: r.language ?: 'en', voice: r.voice ?: 'en-GB', bytes: 0,
+                centre: b ? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] : [0, 51.5]]
+        }
+        out.get().asFile.text = groovy.json.JsonOutput.toJson(list)
     }
 }
 android.sourceSets.main.assets.srcDirs += layout.buildDirectory.dir('generated/web')
-preBuild.dependsOn copyWeb, regionInfo
+preBuild.dependsOn copyWeb, cityInfo

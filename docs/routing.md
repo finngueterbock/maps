@@ -35,7 +35,7 @@ Seconds added for each metre climbed. Heights come from the [Terrain Tiles](http
 
 ### `turn_s`, `start_s`
 
-Seconds lost turning left and right (in a country that drives on the left, right turns cross the traffic and take longer: swap them where traffic drives on the right), and seconds lost setting off and arriving.
+Seconds lost turning left and right (in a country that drives on the left, right turns cross the traffic and take longer; for a city with `drives_on` set to `right` the two are swapped for you), and seconds lost setting off and arriving.
 
 ### `light_wait_s`
 
@@ -63,7 +63,7 @@ Each dial is how much a kind of street puts you off, as a share of its time. A s
 | `quiet` | residential and other quiet streets (service roads get 0.15 more) | 0.09 |
 | `lcn` | taken off any street on a signed cycle route | 0.09 |
 | `off` | taken off the time of streets on an `official_routes` route (see [regions.md](regions.md#official_routes)) | 0.1 |
-| `turn` | seconds a turn feels like on top of its time (right turns 1.2 times as much) | 11.5: a few fewer turns is worth a little time |
+| `turn` | seconds a turn feels like on top of its time (turns across the traffic 1.2 times as much) | 11.5: a few fewer turns is worth a little time |
 
 Paths and footways where you can ride cost 0.15. Unpaved surfaces add 0.5. Where you have to walk the bike costs 1 (twice the time). No street costs less than 0.3 of its time.
 

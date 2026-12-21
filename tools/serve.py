@@ -1,4 +1,5 @@
-"""The page in a desktop browser, for working on it: serves web/ as the app does, with the data from a build.
+"""The page in a desktop browser, for working on it: serves web/ as the app does, with the data from a build
+(every city in out/data).
 
     python tools/serve.py                 # web/ and out/data, on http://localhost:8000
     python tools/serve.py --data some/dir --port 8080
@@ -6,6 +7,7 @@
 Open it in Chrome with the device toolbar on (a phone-sized window). There's no GPS: long-press the map to plan from a
 point, or pick a start in the search. Recording a ride in the browser uses the browser's location, if you allow it."""
 import argparse
+import glob
 import json
 import mimetypes
 import os
@@ -18,19 +20,28 @@ mimetypes.add_type('application/javascript', '.js')
 mimetypes.add_type('application/x-protobuf', '.pbf')
 
 
-def region_js(data):
-    """What the app serves as /region.js: the region (from the data, or region.json before there is any) and, for the
-    browser stand-in, whether the data is here."""
-    p = os.path.join(data, 'region.json')
-    if os.path.exists(p):
-        with open(p) as f: r = json.load(f)
-    else:
-        with open(os.path.join(ROOT, 'region.json')) as f: r = {k: v for k, v in json.load(f).items() if not k.startswith('_')}
-        b = r.get('bbox'); r = dict(name=r['name'], language=r.get('language', 'en'), centre=[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] if b else [0, 51.5])
-    have = all(os.path.exists(os.path.join(data, f)) for f in ('pack.json', 'map.pmtiles'))
-    size = sum(os.path.getsize(os.path.join(data, f)) for f in os.listdir(data)) if os.path.isdir(data) else 0
-    dev = dict(have=have, stamp=r.get('built', ''), bytes=size)
-    return f'window.REGION={json.dumps(r)};window.DEVDATA={json.dumps(dev)};'.encode()
+def cities(data):
+    """The cities built in out/data, one folder each: what the app has as cities.json (see android/app/build.gradle)."""
+    out = []
+    for d in sorted(os.listdir(data)) if os.path.isdir(data) else []:
+        p = os.path.join(data, d)
+        if not os.path.exists(os.path.join(p, 'region.json')): continue
+        with open(os.path.join(p, 'region.json')) as f: r = json.load(f)
+        out.append(dict(r, slug=d, bytes=sum(os.path.getsize(os.path.join(p, f)) for f in os.listdir(p))))
+    if out: return out
+    for f in sorted(glob.glob(os.path.join(ROOT, 'regions', '*.json'))):     # nothing built yet
+        with open(f) as h: r = {k: v for k, v in json.load(h).items() if not k.startswith('_')}
+        b = r.get('bbox'); out.append(dict(name=r['name'], slug=r['slug'], language=r.get('language', 'en'), bbox=b, centre=[(b[0] + b[2]) / 2, (b[1] + b[3]) / 2] if b else [0, 51.5], bytes=0))
+    return out
+
+
+def region_js(data, city, auto):
+    """What the app serves as /region.js: the cities, the one in use, whether it's picked by where you are and, for the
+    browser stand-in, whether its data is here."""
+    all_ = cities(data); r = next((c for c in all_ if c['slug'] == city), all_[0])
+    have = all(os.path.exists(os.path.join(data, r['slug'], f)) for f in ('pack.json', 'map.pmtiles'))
+    dev = dict(have=have, stamp=r.get('built', ''), bytes=r['bytes'])
+    return f'window.REGION={json.dumps(r)};window.CITIES={json.dumps(all_)};window.CITYAUTO={json.dumps(auto)};window.DEVDATA={json.dumps(dev)};'.encode()
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -38,10 +49,21 @@ class Handler(SimpleHTTPRequestHandler):
 
     def translate_path(self, path):
         path = urllib.parse.unquote(path.split('?')[0])
-        if path.startswith('/data/'): return os.path.join(self.data, os.path.basename(path))
+        if path.startswith('/data/'):
+            name = os.path.basename(path); city = self.city()
+            for c in cities(self.data):     # london-data.json, as in a release: for the app on an emulator
+                if name.startswith(c['slug'] + '-'): city = c['slug']; name = name[len(city) + 1:]; break
+            return os.path.join(self.data, city, name)
         if path == '/': return os.path.join(ROOT, 'web', 'index.html')
         web = os.path.join(ROOT, 'web'); p = os.path.normpath(os.path.join(web, path.lstrip('/')))
         return p if p.startswith(web + os.sep) else os.path.join(web, 'missing')   # nothing outside web/
+
+    def cookie(self, name):
+        m = re.search(rf'(?:^|;\s*){name}=([a-z0-9-]+)', self.headers.get('Cookie') or ''); return m[1] if m else ''
+
+    def city(self):
+        """The city in use: the page keeps it in a cookie here (the app keeps it itself)."""
+        all_ = [c['slug'] for c in cities(self.data)]; c = self.cookie('city'); return c if c in all_ else all_[0]
 
     def end_headers(self):
         self.send_header('Cache-Control', 'no-store'); self.send_header('Accept-Ranges', 'bytes'); super().end_headers()
@@ -50,7 +72,7 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split('?')[0] == '/region.js':
-            b = region_js(self.data); self.send_response(200); self.send_header('Content-Type', 'application/javascript'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
+            b = region_js(self.data, self.city(), self.cookie('cityauto') != '0'); self.send_response(200); self.send_header('Content-Type', 'application/javascript'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
         m = re.match(r'bytes=(\d+)-(\d*)', self.headers.get('Range') or '')
         p = self.translate_path(self.path)
         if not m or not os.path.isfile(p): return super().do_GET()

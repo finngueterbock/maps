@@ -1,0 +1,11 @@
+{
+  "_about": "A second small region for the checks, so changing city gets checked too.",
+  "name": "Monaco",
+  "extract": "https://download.geofabrik.de/europe/monaco-latest.osm.pbf",
+  "bbox": [7.40, 43.72, 7.45, 43.76],
+  "language": "fr",
+  "voice": "fr-FR",
+  "drives_on": "right",
+  "official_routes": "",
+  "tiles_maxzoom": 14
+}

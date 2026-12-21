@@ -1,11 +1,10 @@
 """Builds the data the phone needs for a region, from OpenStreetMap: the routing pack, the search pack, the bike share
 docks and a little file about the region. The map tiles are cut separately (tools/tiles.sh).
 
-    python pipeline/build.py                      # region.json and taste.json from the top of the repo, into out/data
-    python pipeline/build.py --pbf my.osm.pbf     # an extract you already have
-    python pipeline/build.py --region other.json --out somewhere
+    python pipeline/build.py regions/london.json   # with taste.json from the top of the repo, into out/data/london
+    python pipeline/build.py regions/london.json --pbf my.osm.pbf     # an extract you already have
 
-Needs Python 3.10+, the packages in pipeline/requirements.txt, and osmium-tool if region.json has a bbox to cut to."""
+Needs Python 3.10+, the packages in pipeline/requirements.txt, and osmium-tool if the region has a bbox to cut to."""
 import argparse
 import json
 import os
@@ -44,7 +43,7 @@ def download(url, path):
 def clip(pbf, bbox, cache):
     out = os.path.join(cache, 'clipped-' + '_'.join(f'{x:.4f}' for x in bbox) + '.osm.pbf')
     if os.path.exists(out) and os.path.getmtime(out) > os.path.getmtime(pbf): return out
-    if not shutil.which('osmium'): raise SystemExit('region.json has a bbox, so osmium-tool is needed to cut the extract to it (apt install osmium-tool)')
+    if not shutil.which('osmium'): raise SystemExit('the region has a bbox, so osmium-tool is needed to cut the extract to it (apt install osmium-tool)')
     say('cutting the extract to', bbox)
     subprocess.run(['osmium', 'extract', '-b', ','.join(map(str, bbox)), '--strategy', 'smart', '-O', '-o', out, pbf], check=True)
     return out
@@ -52,11 +51,11 @@ def clip(pbf, bbox, cache):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--region', default=os.path.join(ROOT, 'region.json')); ap.add_argument('--taste', default=os.path.join(ROOT, 'taste.json'))
-    ap.add_argument('--out', default=os.path.join(ROOT, 'out', 'data')); ap.add_argument('--cache', default=os.path.join(ROOT, '.cache'))
-    ap.add_argument('--pbf', help='use this extract instead of downloading the one in region.json')
+    ap.add_argument('region', help='a file from regions/'); ap.add_argument('--taste', default=os.path.join(ROOT, 'taste.json'))
+    ap.add_argument('--out', help='default out/data/<the region\'s slug>'); ap.add_argument('--cache', default=os.path.join(ROOT, '.cache'))
+    ap.add_argument('--pbf', help='use this extract instead of downloading the one the region names')
     a = ap.parse_args()
-    R = Region(a.region); T = taste(a.taste); os.makedirs(a.cache, exist_ok=True); os.makedirs(a.out, exist_ok=True)
+    R = Region(a.region); T = dict(taste(a.taste), drives_on=R.drives_on); a.out = a.out or os.path.join(ROOT, 'out', 'data', R.slug); os.makedirs(a.cache, exist_ok=True); os.makedirs(a.out, exist_ok=True)
     say('region', R.name)
     pbf = a.pbf or download(R.extract, os.path.join(a.cache, os.path.basename(R.extract.split('?')[0]) or 'extract.osm.pbf'))
     if R.bbox: pbf = clip(pbf, R.bbox, a.cache)

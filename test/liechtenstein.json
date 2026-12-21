@@ -5,6 +5,7 @@
   "bbox": null,
   "language": "de",
   "voice": "de-DE",
+  "drives_on": "right",
   "official_routes": "",
   "tiles_maxzoom": 14
 }

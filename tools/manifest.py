@@ -1,5 +1,5 @@
 """Writes data.json, the list of data files the app downloads (each with its size and SHA-256), next to them.
-    python tools/manifest.py [out/data]
+    python tools/manifest.py out/data/london
 The app compares it with the one it has and fetches only the files that changed."""
 import hashlib
 import json
@@ -28,4 +28,4 @@ def main(d):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else 'out/data')
+    main(sys.argv[1])
