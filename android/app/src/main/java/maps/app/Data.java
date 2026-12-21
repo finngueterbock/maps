@@ -32,7 +32,7 @@ final class Data {
     static volatile boolean busy, stop;
     static volatile long got, size;
     static volatile String error;
-    private static volatile String fetching = "";     // the city being downloaded: one at a time
+    private static volatile String fetching = "", waiting = "";     // the city being downloaded (one at a time), and the one to download next
     private static final Object ONE = new Object();
 
     private Data() {}
@@ -63,9 +63,11 @@ final class Data {
     static boolean auto(Context c) { return prefs(c).getBoolean("auto", true); }
     static void pick(Context c, String city, boolean auto) {
         if (about(c, city) == null) return;
+        boolean same = city.equals(city(c));
         prefs(c).edit().putString("city", city).putBoolean("auto", auto).apply(); error = null;
         Store.log(c, "data", "city", Store.obj("city", city, "auto", auto));
-        apply(c, city); checkSoon(c);
+        if (!same) apply(c, city);     // the same city: the page is reading its files, so newer ones wait
+        checkSoon(c);
     }
     /** Look for newer data for the city in use, if that hasn't been done today (or there's none here yet). */
     static void checkSoon(Context c) {
@@ -94,14 +96,14 @@ final class Data {
     /** For the page: what's on the phone, whether a newer one is out (and how big), and any download going on. */
     static String status(Context c) {
         String city = city(c); JSONObject here = read(new File(dir(c, city), "data.json")); SharedPreferences p = prefs(c);
-        boolean mine = busy && fetching.equals(city);
+        boolean wait = waiting.equals(city), mine = wait || busy && fetching.equals(city);
         JSONObject there = null; try { there = new JSONObject(p.getString("remote:" + city, "{}")); } catch (Exception ignored) { }
         long bytes = 0;
         File[] fs = dir(c, city).listFiles(); if (fs != null) for (File f : fs) bytes += f.length();
         boolean newer = here != null && there != null && there.has("stamp") && !there.optString("stamp").equals(here.optString("stamp"));
         boolean ready = new File(next(c, city), "data.json").exists();
         return Store.obj("have", here != null, "stamp", here == null ? "" : here.optString("stamp"), "bytes", bytes, "busy", mine, "got", got,
-            "size", mine ? size : (there != null && there.has("files") ? (here == null ? toFetch(c, city, there) : 0) : 0),
+            "size", wait ? 0 : mine ? size : (there != null && there.has("files") ? (here == null ? toFetch(c, city, there) : 0) : 0),
             "newer", newer && !ready, "newerBytes", newer && there != null ? toFetch(c, city, there) : 0, "ready", ready,
             "checked", p.getLong("checked:" + city, 0), "error", error, "source", BuildConfig.DATA_URL.isEmpty() ? "" : BuildConfig.DATA_URL).toString();
     }
@@ -134,7 +136,7 @@ final class Data {
                 // newer data than the phone has: fetch it now if that's on Wi-Fi (it goes into use next time the app opens)
                 boolean newer = here != null && !m.optString("stamp").equals(here.optString("stamp")) && !new File(next(c, city), "data.json").exists();
                 if (newer && !busy && city.equals(city(c)) && !metered(c)) { Store.log(c, "data", "newer data, fetching on wi-fi", Store.obj("stamp", m.optString("stamp"))); get(c); }
-            } catch (Exception e) { error = String.valueOf(e.getMessage()); Store.log(c, "data", "check failed", Store.err(e)); }
+            } catch (Exception e) { if (city.equals(city(c))) error = String.valueOf(e.getMessage()); Store.log(c, "data", "check failed", Store.err(e)); }
         }, "data-check").start();
     }
 
@@ -146,13 +148,15 @@ final class Data {
      *  city is downloading, that one stops first (it carries on from there when it's asked for again). */
     static void get(Context c) {
         String city = city(c);
-        if (busy && fetching.equals(city)) return;
-        stop = true;
+        if (waiting.equals(city) || busy && !stop && fetching.equals(city)) return;
+        waiting = city; stop = true;
         new Thread(() -> { synchronized (ONE) { fetchAll(c, city); } }, "data-get").start();
     }
+    static void halt() { waiting = ""; stop = true; }
     private static void fetchAll(Context c, String city) {
-        if (!city.equals(city(c))) return;     // changed again while waiting
-        stop = false; error = null; got = 0; size = 0; fetching = city; busy = true;
+        if (!waiting.equals(city)) return;     // stopped, or another city asked for, while waiting
+        if (!city.equals(city(c))) { waiting = ""; return; }     // changed again while waiting
+        stop = false; error = null; got = 0; size = 0; fetching = city; busy = true; waiting = "";
         try {
             JSONObject m = manifest(c, city); File nx = next(c, city); nx.mkdirs();
             new File(nx, "data.json").delete();

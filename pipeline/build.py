@@ -67,7 +67,7 @@ def main():
     if R.bbox: pbf = clip(pbf, R.bbox, a.cache)
 
     say('reading', os.path.basename(pbf))
-    o = Read(pbf, R.official)
+    o = Read(pbf, R.official, R.drives_on)
     say(f'{len(o.ways)} streets and paths, {len(o.rows)} places, {len(o.parks)} parks, {len(o.canals)} canals, {len(o.official)} ways on signed routes, {len(o.docks)} bike share docks')
     if not o.ways: raise SystemExit('no streets found: is the extract or the bbox right?')
     lats = [la for w in o.ways for _, la, _ in w[1][::8]]; lons = [lo for w in o.ways for _, _, lo in w[1][::8]]

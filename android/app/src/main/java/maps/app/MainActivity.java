@@ -357,7 +357,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         @JavascriptInterface public String data() { return Data.status(MainActivity.this); }
         @JavascriptInterface public void dataGet() { Data.get(MainActivity.this); }
-        @JavascriptInterface public void dataStop() { Data.stop = true; }
+        @JavascriptInterface public void dataStop() { Data.halt(); }
         @JavascriptInterface public void dataCheck() { Data.check(MainActivity.this); }
         @JavascriptInterface public void dataApply() { if (Data.apply(MainActivity.this, Data.city(MainActivity.this))) runOnUiThread(MainActivity.this::load); }
         /** Change city (by its slug), and whether the page picks it by where you are; the page opens again on the new one. */

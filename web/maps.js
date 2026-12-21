@@ -323,7 +323,7 @@ function moved(p) {
   if (!p || !Number.isFinite(p.la)) return;
   S.me = p; S.meAt = Date.now(); if (!S.lastKept || S.meAt - S.lastKept > 15000) { S.lastKept = S.meAt; localStorage.setItem('maps.last', JSON.stringify([+p.lo.toFixed(4), +p.la.toFixed(4)])); }
   if (!S.nav) { glideStop(); me.setLngLat([p.lo, p.la]); }
-  if (!meShown) { me.setLngLat([p.lo, p.la]); me.addTo(map); meShown = true; if (!S.to && !S.ride) map.jumpTo({ center: [p.lo, p.la], zoom: 15 }); }
+  if (!meShown) { me.setLngLat([p.lo, p.la]); me.addTo(map); meShown = true; if (!S.to && !S.ride && inside([p.lo, p.la])) map.jumpTo({ center: [p.lo, p.la], zoom: 15 }); }
   const h = p.spd > 1.5 && Number.isFinite(p.brg) ? p.brg : S.heading;
   if (h !== null && h !== undefined) meEl.querySelector('.cone').style.transform = `rotate(${h}deg)`;
   if (CITYAUTO) autoCity();
@@ -471,7 +471,7 @@ for (const f of ['from', 'to']) {
     if (q.length < 2) { searching = false; hits(handy(), true); return; }
     const n = ++searchN; searching = true;
     typing = setTimeout(async () => {
-      const c = S.me ? [S.me.la, S.me.lo] : [map.getCenter().lat, map.getCenter().lng];
+      const c = S.me && inside([S.me.lo, S.me.la]) ? [S.me.la, S.me.lo] : [map.getCenter().lat, map.getCenter().lng];     // looking at another city: near the middle of the map
       const done = (list) => { searching = false; hits(list); if (enterWaits) { enterWaits = false; const b = $('hits').querySelector('button'); if (b) b.click(); } };
       // your own places first, then the phone's search
       const w = q.toLowerCase(); const mine = [...S.saved, ...recent.get()].filter((x, k, a) => x.name.toLowerCase().includes(w) && a.findIndex((y) => y.name === x.name) === k).slice(0, 4);
@@ -1591,7 +1591,7 @@ function cityAt(p) {     // the city a place is in (null: none of them). Where t
 let changing = false;
 function setCity(slug, auto) {
   if (changing) return; CITYAUTO = auto; log('city', { slug, auto, from: REGION.slug });
-  changing = slug !== REGION.slug; N.city(slug, auto); showCity();
+  changing = slug !== REGION.slug; N.city(slug, auto); if (!changing) showCity();
 }
 // Auto, as you move: only when nothing's going on that opening the page again would lose (a trip, a ride, a search, a download)
 function autoCity() {
@@ -1604,11 +1604,13 @@ function pickCity(slug) {     // a tap: '' is Auto
   if (S.nav || S.ride) { toast('After this ride'); return; }
   const c = slug ? null : S.me && cityAt(S.me); setCity(slug || (c ? c.slug : REGION.slug), !slug);
 }
+let chipsFor = '';     // drawn again only when the choice changes: the welcome card refreshes as it downloads, and a tap would be lost
 function showCity() {
-  for (const id of ['city', 'wel-city']) $(id).replaceChildren(...[{ slug: '', name: 'Auto' }, ...CITIES].map((c) => {
+  const now = `${CITYAUTO} ${REGION.slug}`; if (now !== chipsFor) for (const id of ['city', 'wel-city']) $(id).replaceChildren(...[{ slug: '', name: 'Auto' }, ...CITIES].map((c) => {
     const on = CITYAUTO ? !c.slug : c.slug === REGION.slug; const b = el('button', on ? 'on' : '', c.name); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
     b.onclick = () => pickCity(c.slug); return b;
   }));
+  chipsFor = now;
   const c = S.me && cityAt(S.me);
   $('city-text').textContent = !CITYAUTO ? `Always ${REGION.name}` : c ? `${REGION.name}, from where you are` : `${REGION.name}. ${S.me ? "You're not in any of these cities, so it stays on the last one" : 'Changes when it knows where you are'}`;
 }
@@ -1626,16 +1628,17 @@ function showData() {
   };
 }
 // the first time (or after the data was removed): a welcome card over the empty map, with the download
+let welcomeT;
 function welcome() {
-  if (changing) return; const d = dataNow(); const w = $('welcome'); w.hidden = !!DATA.have; if (DATA.have) return;
+  clearTimeout(welcomeT); if (changing) return; const d = dataNow(); const w = $('welcome'); w.hidden = !!DATA.have; if (DATA.have) return;
   $('wel-name').textContent = REGION.name; showCity();
   const t = $('wel-text'); const b = $('wel-get'); const bar = $('wel-bar');
   if (d.have) { t.textContent = 'Ready. Opening the map…'; b.hidden = true; bar.style.width = '100%'; setTimeout(() => N.reload(), 600); return; }
   b.hidden = false; bar.parentElement.hidden = !d.busy;
   if (d.busy) { bar.style.width = `${d.size ? Math.round((100 * d.got) / d.size) : 2}%`; t.textContent = d.size ? `Downloading… ${mb(d.got)} of ${mb(d.size)}` : 'Starting…'; b.textContent = 'Stop'; }
   else { t.textContent = `The map, routing and search for ${REGION.name} come as one download${d.size || REGION.bytes ? ` of ${mb(d.size || REGION.bytes)}` : ''}. Wi-Fi is best. After that, everything works with no signal.${d.error ? ` Last try: ${d.error}` : ''}`; b.textContent = 'Download the map'; }
-  b.onclick = () => { log('tap', { b: 'welcome download', what: b.textContent }); if (b.textContent === 'Stop') N.dataStop(); else N.dataGet(); setTimeout(welcome, 300); };
-  setTimeout(welcome, d.busy ? 700 : 3000);
+  b.onclick = () => { log('tap', { b: 'welcome download', what: b.textContent }); if (b.textContent === 'Stop') N.dataStop(); else N.dataGet(); clearTimeout(welcomeT); welcomeT = setTimeout(welcome, 300); };
+  welcomeT = setTimeout(welcome, d.busy ? 700 : 3000);
 }
 /* the basics: shown once, when there's a map and nothing else is going on */
 const HELPKEY = 'maps.help';

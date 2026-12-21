@@ -75,7 +75,7 @@ The voice for spoken turns, as a language and country: `en-GB`, `es-ES`, `ca-ES`
 
 ## `drives_on`
 
-The side traffic drives on, `left` or `right`. Turning across the traffic takes longer: that's a right turn in London and a left turn in Barcelona.
+The side traffic drives on, `left` or `right`. Turning across the traffic takes longer: that's a right turn in London and a left turn in Barcelona. It also says which way a bike lane tagged on one side of a street goes.
 
 ## `official_routes`
 

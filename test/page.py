@@ -129,6 +129,8 @@ with sync_playwright() as p:
         check('picked by hand: the other city', c.E('CITYAUTO') is False and two['name'] in c.E("$('version').textContent"))
         check('its search and streets load', c.E("Promise.all([offLoad('route'), offLoad('places')]).then(r => r.every(Boolean))"))
         c.loc(*one['centre'][::-1]); c.w(1500); check('by hand: stays put when you are somewhere else', c.E('REGION.slug') == two['slug'])
+        c.g.goto(f"{URL}/?at={one['centre'][1]},{one['centre'][0]}"); become(two['slug'])     # opened again, still in the other city
+        mid = c.E('map.getCenter().toArray()'); check('by hand: the map opens on the city, not its edge nearest you', all(abs(x - y) < 0.001 for x, y in zip(mid, two['centre'])), mid)
         c.E("$('gear').click()"); c.w(300); c.g.click('#city button:has-text("Auto")'); become(one['slug'])
         check('back to Auto: the city you are in', c.E('CITYAUTO') is True)
         la1, lo1 = one['centre'][::-1]; c.loc(la1, lo1); c.w(300)
@@ -140,7 +142,8 @@ with sync_playwright() as p:
     # the very first time: the welcome card
     b = Page(p, theme='dark', fresh=True); b.w(500)
     check('first time: asks to download the map', b.vis('welcome') and b.region['name'] in b.E("$('welcome').textContent"))
-    check('no tips before there is a map', not b.vis('help')); b.shot('welcome'); b.close()
+    check('no tips before there is a map', not b.vis('help')); b.shot('welcome')
+    b.E("window.chip = $('wel-city').children[0]"); b.w(3500); check('the city buttons stay as the card refreshes', b.E("chip.isConnected && chip === $('wel-city').children[0]")); b.close()
     # with a map, the first time: the basics, once
     h = Page(p, helped=False); h.w(1000); check('first time with a map: the basics', h.vis('help')); h.shot('basics')
     h.g.click('#help-ok'); h.g.reload(); h.g.wait_for_function("document.body.classList.contains('map-ready')"); h.w(2500)
