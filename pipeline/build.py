@@ -36,7 +36,13 @@ def download(url, path):
     if os.path.exists(path): return path
     say('downloading', url)
     tmp = path + '.part'
-    with urllib.request.urlopen(url, timeout=120) as r, open(tmp, 'wb') as f: shutil.copyfileobj(r, f, 1 << 20)
+    for wait in (5, 15, 45, None):     # the network has its moments: a few goes at it
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r, open(tmp, 'wb') as f: shutil.copyfileobj(r, f, 1 << 20)
+            break
+        except OSError as e:
+            if wait is None or getattr(e, 'code', 0) == 404: raise
+            say(f'  {e}: again in {wait} s'); time.sleep(wait)
     os.replace(tmp, path); say('got', round(os.path.getsize(path) / 1e6), 'MB'); return path
 
 
