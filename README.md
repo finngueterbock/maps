@@ -18,6 +18,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - Bike, e-bike and walking routes, with stops
 - Turn-by-turn navigation with voice and rerouting
 - Round trips from 30 to 90 minutes
+- Suggests the trip you're likely to make, from the time, where you are and your past rides (can be turned off)
 - Offline search for places, streets and addresses
 - Ride recording, with stats, GPX export, and maps of every ride and street you've been down
 - Trips you repeat, Strava style: your times plotted by date and by when you leave, and your speed along the way against your usual

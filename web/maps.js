@@ -37,7 +37,7 @@ const LOCAL = {
 };
 
 /* ---------- settings ---------- */
-const SET = Object.assign({ theme: 'auto', palette: 'system', span: 'all', lite: false, voice: true, buzz: true, oneway: true, d3: true, streets: true, float: true, mode: 'fixie', goal: 'usual', hills: 'normal', extra: 25, mins: 10, night: 'auto' },
+const SET = Object.assign({ theme: 'auto', palette: 'system', span: 'all', lite: false, voice: true, buzz: true, oneway: true, d3: true, streets: true, float: true, sugs: true, mode: 'fixie', goal: 'usual', hills: 'normal', extra: 25, mins: 10, night: 'auto' },
   JSON.parse(localStorage.getItem('maps.set') || '{}'));
 const save = () => localStorage.setItem('maps.set', JSON.stringify(SET));
 // lite mode: on in Settings, or on by itself while the phone's battery saver is (unless turned off for this go of it)
@@ -328,6 +328,7 @@ function moved(p) {
   if (S.nav) navStep(p);
   else if (S.follow) map.easeTo({ center: [p.lo, p.la], duration: 600 });
   if (S.ride) recTick();
+  if (window.suggestMoved) suggestMoved();
 }
 // lite turned on or off (by hand or by battery saver): GPS rate, the black map and the screen
 function liteNow() {
@@ -354,7 +355,7 @@ window.fromPhone = (what, d) => {
   else if (what === 'heading') { S.heading = d; if (!(S.me && S.me.spd > 1.5)) meEl.querySelector('.cone').style.transform = `rotate(${d}deg)`; if (S.nav && !(S.nav.pos && S.nav.pos.on) && !(S.me && S.me.spd > 1.5)) navEl.style.transform = `rotate(${d}deg)`; }
   else if (what === 'ride') { if (d.type === 'end') rideEnded(d); else { if (S.ride) { S.ride.metres = d.metres; S.ride.secs = d.secs; } if (!S.meAt || Date.now() - S.meAt > 1500) moved(d); } }
   else if (what === 'insets') { const r = document.documentElement.style; r.setProperty('--top', `${d.top}px`); r.setProperty('--bottom', `${d.bottom}px`); r.setProperty('--kb', `${d.keyboard}px`); localStorage.setItem('maps.insets', JSON.stringify({ top: d.top, bottom: d.bottom })); booted(); }
-  else if (what === 'resume') { loadStreets(); phoneColours(); restyle(); checkRide(); showUpdate(); if (!$('settings').hidden) showUpdSet(); }
+  else if (what === 'resume') { loadStreets(); phoneColours(); restyle(); checkRide(); showUpdate(); suggest(); if (!$('settings').hidden) showUpdSet(); }
   else if (what === 'saver') { if (!!d.on !== SAVER.on) { SAVER.on = !!d.on; SAVER.skip = false; log('battery saver', { on: SAVER.on }); liteNow(); } }
   else if (what === 'perms') showPerms();
   else if (what === 'colors') { phoneColours(); restyle(); }
@@ -685,7 +686,7 @@ async function plan() {
   S.res = null; $('cards').replaceChildren(el('div', 'card', 'Working it out…')); $('go').disabled = true; $('nope').disabled = true; $('budget-gain').textContent = '';
   aMk.setLngLat([a.lon, a.lat]).addTo(map); if (b.loop) bMk.remove(); else bMk.setLngLat([b.lon, b.lat]).addTo(map); stopMarks();
   if (dockIsOpen()) dockOpen(false);
-  const n = ++S.planN; const body = { a: [a.lat, a.lon], b: [b.lat, b.lon], loop: b.loop || undefined, mode: MODE[SET.mode], bike: SET.mode === 'ebike' ? 'ebike' : 'fixie', goal: SET.goal, oneway: SET.oneway, hills: SET.hills, extra: SET.extra, mins: (SET.goal === 'new' || SET.goal === 'parks') ? SET.mins : undefined, light: { on: 'dark', off: 'light' }[SET.night] };
+  const n = ++S.planN; const body = { a: [a.lat, a.lon], b: [b.lat, b.lon], loop: b.loop || undefined, mode: MODE[SET.mode], bike: SET.mode === 'ebike' ? 'ebike' : 'fixie', goal: SET.goal, oneway: SET.oneway, hills: SET.hills, extra: SET.extra, mins: LEANS.includes(SET.goal) ? SET.mins : undefined, light: { on: 'dark', off: 'light' }[SET.night] };
   if (S.stops.length) body.via = S.stops.map((p) => [p.lat, p.lon]);
   let r;
   const failed = (t) => { $('cards').replaceChildren(el('div', 'card', t)); setSrc('route', empty); setSrc('alts', empty); setSrc('turns', empty); };
@@ -784,7 +785,8 @@ function fit() {
 map.on('movestart', (e) => { if (e.originalEvent) S.fitted = false; });
 for (const b of $('modes').children) b.onclick = () => { SET.mode = b.dataset.mode; save(); log('tap', { b: 'mode', mode: SET.mode }); showBays(); plan(); };
 /* the kind of route: a small menu beside the bike, showing the one you're on */
-const STYLE = { usual: 'Usual', new: 'New streets', parks: 'Scenic' };
+const STYLE = { usual: 'Usual', quiet: 'Quieter', new: 'New streets', parks: 'Scenic' };
+const LEANS = ['quiet', 'new', 'parks'];     // these take a longer way for it, up to the minutes on the slider
 function showStyle() {
   $('style-name').textContent = STYLE[SET.goal] || 'Usual'; showBudget();
   for (const x of $('goals').children) { const on = x.dataset.goal === SET.goal; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }
@@ -804,13 +806,13 @@ for (const b of $('goals').children) b.onclick = () => {
   styleMenu(false); if (b.dataset.goal === SET.goal) return;
   SET.goal = b.dataset.goal; save(); showStyle(); log('tap', { b: 'goal', goal: SET.goal }); if (SET.goal === 'new' && !SET.streets) $('layers').click(); plan();
 };
-/* new streets and scenic: how much longer the trip can be, as a slider in minutes, and what that time bought */
+/* quieter, new streets and scenic: how much longer the trip can be, as a slider in minutes, and what that time bought */
 const MINS = [2, 5, 10, 15, 20, 30, 45, 60];
 const minsAt = (i) => MINS[Math.max(0, Math.min(MINS.length - 1, i))];
 const minWords = (m) => (m >= 60 ? '1 hour' : `${m} min`);
 function budgetText(m) { const t = $('budget-text'); t.replaceChildren('Up to ', el('b', '', minWords(m)), ' longer'); }
 function showBudget() {
-  const on = (SET.goal === 'new' || SET.goal === 'parks') && !(S.to && S.to.loop); $('budget').hidden = !on; if (!on) return;     // a round trip's time is its own
+  const on = LEANS.includes(SET.goal) && !(S.to && S.to.loop); $('budget').hidden = !on; if (!on) return;     // a round trip's time is its own
   let i = MINS.indexOf(SET.mins); if (i < 0) { i = MINS.findIndex((m) => m >= SET.mins); if (i < 0) i = MINS.length - 1; }
   const r = $('budget-r'); r.value = i; r.style.setProperty('--fill', `${(100 * i) / (MINS.length - 1)}%`); budgetText(MINS[i]);
   r.setAttribute('aria-valuetext', `up to ${minWords(MINS[i])} longer`);
@@ -825,12 +827,12 @@ $('budget-r').addEventListener('change', (e) => {
 // under the slider: what the extra time gets you on the new-streets (or park) route, against the quickest way
 function budgetGain() {
   const g = $('budget-gain'); g.textContent = ''; g.classList.remove('none');
-  if (!S.res || (SET.goal !== 'new' && SET.goal !== 'parks')) return;
+  if (!S.res || !LEANS.includes(SET.goal)) return;
   const os = S.res.options; const quick = Math.min(...os.map((o) => o.secs));
-  const o = os.find((x) => /^Most (new|park)/.test(x.name));
-  if (!o) { g.textContent = SET.goal === 'new' ? 'Nothing new that close. Try more time' : 'No greener way that close. Try more time'; g.classList.add('none'); return; }
+  const o = os.find((x) => /^(Most (new|park)|Quietest)/.test(x.name));
+  if (!o) { g.textContent = SET.goal === 'new' ? 'Nothing new that close. Try more time' : SET.goal === 'quiet' ? 'Nothing quieter that close. Try more time' : 'No greener way that close. Try more time'; g.classList.add('none'); return; }
   const more = Math.round((o.secs - quick) / 60);
-  const what = SET.goal === 'new' ? (o.new >= 50 ? `${fmtKm(o.new)} new` : 'Little new') : `${o.park}% green`;
+  const what = SET.goal === 'new' ? (o.new >= 50 ? `${fmtKm(o.new)} new` : 'Little new') : SET.goal === 'quiet' ? `${o.busy ? `${o.busy}%` : 'None'} on busy roads` : `${o.park}% green`;
   g.textContent = `${what} · ${more > 0 ? `+${more} min` : 'no slower'}`;
 }
 /* bike share docks, from OpenStreetMap (amenity=bicycle_rental), made with the rest of the map data */
@@ -865,7 +867,7 @@ async function bayNote() {
 function clearPlan() {
   if (SET.mode !== FRESH.mode || SET.goal !== FRESH.goal) { Object.assign(SET, FRESH); save(); showBays(); }
   S.res = null; S.planN++; S.stops = []; stopMarks(); $('sheet').hidden = true; document.body.classList.remove('planning'); streetsFade(false); setSrc('route', empty); setSrc('turns', empty); setSrc('alts', empty); aMk.remove(); bMk.remove();
-  $('where-text').textContent = 'Where to?';
+  $('where-text').textContent = 'Where to?'; suggest();
 }
 $('sheet-x').onclick = () => { log('tap', { b: 'close plan' }); clearPlan(); S.to = null; S.from = null; };
 // the side buttons sit just above the dock, however tall it is
@@ -1458,7 +1460,7 @@ function editPlace(p, isNew) {
   if (isNew && !$('pe-name').value) setTimeout(() => $('pe-name').focus(), 80);
 }
 function closeEdit() { $('place-edit').hidden = true; editing = null; document.activeElement.blur(); }
-function savedChanged() { quick(); if (!$('places').hidden) openPlaces(); if (!$('you').hidden) showYou(); if (S.to && !$('sheet').hidden) showTrip(start() || S.to, S.to); }
+function savedChanged() { quick(); suggest(); if (!$('places').hidden) openPlaces(); if (!$('you').hidden) showYou(); if (S.to && !$('sheet').hidden) showTrip(start() || S.to, S.to); }
 $('pe-back').onclick = closeEdit;
 $('pe-save').onclick = () => {
   const name = $('pe-name').value.trim(); if (!name) { toast('Give it a name'); $('pe-name').focus(); return; }

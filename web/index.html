@@ -17,6 +17,10 @@
 <!-- the dock: search and quick places, at the bottom where your thumb is -->
 <section id="dock" class="glass dock">
   <div id="dock-grip" class="dock-grip" role="button" tabindex="0" aria-label="More: round trips, saved places"><i></i></div>
+  <div id="sug" class="sug" hidden>
+    <div class="sug-top"><button type="button" id="sug-go"><span class="hit-ico saved" id="sug-ico"></span><span class="hit-words"><b id="sug-name"></b><small id="sug-why"></small></span></button><button type="button" id="sug-x" class="round flat" aria-label="Not that"><svg class="ic"><use href="#i-close"/></svg></button></div>
+    <div class="sug-how" id="sug-how"><button type="button" data-how="quiet">Quieter</button><button type="button" data-how="parks">Scenic</button><button type="button" data-how="fast">Fastest</button></div>
+  </div>
   <div class="dock-row">
     <button type="button" id="where" class="search"><svg class="ic"><use href="#i-search"/></svg><span id="where-text">Where to?</span></button>
     <button type="button" id="you-open" class="round flat" aria-label="You: rides, stats, saved places and settings"><svg class="ic"><use href="#i-you"/></svg></button>
@@ -80,6 +84,7 @@
 </section>
 <div id="goals" class="glass style-menu" role="menu" hidden>
   <button type="button" role="menuitemradio" data-goal="usual"><b>Usual</b><span>Quiet streets and bike lanes, lit after dark</span></button>
+  <button type="button" role="menuitemradio" data-goal="quiet"><b>Quieter</b><span>Keeps off busy roads, even if it takes longer</span></button>
   <button type="button" role="menuitemradio" data-goal="new"><b>New streets</b><span>Ones you haven't been down yet</span></button>
   <button type="button" role="menuitemradio" data-goal="parks"><b>Green &amp; scenic</b><span>Parks, trees and quiet streets</span></button>
 </div>
@@ -174,6 +179,7 @@
     <label class="set"><span>Show your streets<small>Everywhere you've ridden or walked</small></span><input type="checkbox" id="streets"></label>
     <div class="set"><span>Map data<small id="data-text"></small></span><button type="button" id="data-get" class="pill ghost">Check</button></div>
     <p class="sec">Search</p>
+    <label class="set"><span>Suggest trips<small>Home, work and trips you often make, above the search bar when you're likely to want them. Worked out on the phone</small></span><input type="checkbox" id="sugs"></label>
     <div class="set"><span>Recent searches<small id="recent-text"></small></span><button type="button" id="recent-clear" class="pill ghost">Clear</button></div>
     <p class="sec">Phone</p>
     <div class="set"><span>Basics<small>What the buttons and swipes do</small></span><button type="button" id="help-open" class="pill ghost">Show</button></div>
@@ -266,5 +272,6 @@
 <script src="theme.js"></script>
 <script src="maps.js"></script>
 <script src="repeats.js"></script>
+<script src="suggest.js"></script>
 </body>
 </html>

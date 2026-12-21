@@ -150,6 +150,7 @@ function isDark(ts = Date.now() / 1000, la0 = RT ? RT.head.lat0 : 51.5, lo0 = RT
 }
 // seconds for a path as the times are worked out (before the e-bike and time of day), to compare options
 function secsOf(p, walk) { let t = 0; for (const e of p) t += F16[walk ? RT.wt[e] : RT.t[e]]; return t; }
+const notBusy = (e) => (RT.bits[e] & 7) !== 2;     // kind 2: main and other busy roads
 function describe(p, walk, ebike, dark) {
   const r = RT; let metres = 0; let climb = 0; let t = 0; let fresh = 0; const L = (e) => r.len[r.shape[e]]; const kinds = [0, 0, 0, 0, 0, 0]; let park = 0; let unlit = 0;
   for (const e of p) {
@@ -211,17 +212,18 @@ function plan1(a, b, o) {
   };
   const quick = search(sa.node, sb.node, fast, turn); if (!quick.length) return { error: "Couldn't find a way between those two places." };
   const tq = secsOf(quick, walk);
-  // new streets or green ones: lean towards them as far as the time allows (the minutes from the page, else a share longer)
-  if (o.goal === 'new' || o.goal === 'parks') {
-    const good = o.goal === 'new' ? (e) => !r.been[r.shape[e]] : dark ? (e) => (r.bits[e] & 8) && !(r.bits[e] & 16) : (e) => r.bits[e] & 8;
+  // new streets, green ones or away from busy roads: lean towards them as far as the time allows (the minutes from the page, else a share longer)
+  if (['new', 'parks', 'quiet'].includes(o.goal)) {
+    const calm = o.goal === 'quiet';     // a quiet street isn't worth going round in circles for, so only the busy ones change much
+    const good = calm ? notBusy : o.goal === 'new' ? (e) => !r.been[r.shape[e]] : dark ? (e) => (r.bits[e] & 8) && !(r.bits[e] & 16) : (e) => r.bits[e] & 8;
     const lim = o.mins != null ? tq + (o.mins * 60) / (o.bike === 'ebike' && !walk ? r.head.ebike[0] : 1) : tq * (1 + (o.extra || 25) / 100);
     let lo = 0; let hi = 0.97; let best = null;
     for (let z = 0; z < 5; z++) {
-      const m = z === 0 ? hi : (lo + hi) / 2; const lean = (e) => base(e) * (good(e) ? 1 - m : 1 + m * 5); lean.floor = base.floor * (1 - m);
+      const m = z === 0 ? hi : (lo + hi) / 2; const lean = (e) => base(e) * (good(e) ? 1 - m * (calm ? 0.2 : 1) : 1 + m * (calm ? 12 : 5)); lean.floor = base.floor * (1 - m * (calm ? 0.2 : 1));
       const p = search(sa.node, sb.node, lean, turn); if (!p.length) break; const t = secsOf(p, walk);
-      if (t <= lim) { let sc = 0; for (const e of p) if (good(e)) sc += r.len[r.shape[e]]; if (!best || sc > best[0]) best = [sc, p]; lo = m; if (z === 0) break; } else hi = m;
+      if (t <= lim) { let sc = 0; for (const e of p) if (calm ? !good(e) : good(e)) sc += (calm ? -1 : 1) * r.len[r.shape[e]]; if (!best || sc > best[0]) best = [sc, p]; lo = m; if (z === 0) break; } else hi = m;
     }
-    if (best) add(best[1], o.goal === 'new' ? 'Most new streets' : 'Most park');
+    if (best) add(best[1], o.goal === 'new' ? 'Most new streets' : calm ? 'Quietest' : 'Most park');
   }
   add(search(sa.node, sb.node, base, turn), walk ? 'Best walk' : 'Best for you');
   add(quick, 'Fastest');
@@ -317,7 +319,7 @@ function loop(o) {
   if (s0.node < 0 || s0.metres > 600) return { error: `That is outside ${r.head.region || 'the area this map covers'}, where this map stops.` };
   const dark = o.light === 'dark' ? true : o.light === 'light' ? false : isDark(); const climbW = o.hills === 'avoid' ? (walk ? 5 : 10) : 0;
   const B = walk ? (dark ? r.walkDark : r.walkDay) : (dark ? r.dark : r.day);
-  const good = o.goal === 'new' ? (e) => !r.been[r.shape[e]] : o.goal === 'parks' ? (dark ? (e) => (r.bits[e] & 8) && !(r.bits[e] & 16) : (e) => r.bits[e] & 8) : null;
+  const good = o.goal === 'quiet' ? notBusy : o.goal === 'new' ? (e) => !r.been[r.shape[e]] : o.goal === 'parks' ? (dark ? (e) => (r.bits[e] & 8) && !(r.bits[e] & 16) : (e) => r.bits[e] & 8) : null;
   const base = (e) => F16[B[e]] + (climbW ? (r.up[e] / 100) * climbW : 0);
   const mul = r.mul; const cost = (e) => base(e) * (good && good(e) ? 0.55 : 1) * mul[e]; base.floor = floorOf(`b${walk}${dark}${climbW}`, base); cost.floor = base.floor * 0.55;
   const eb = o.bike === 'ebike' && !walk; const target = Math.min(180, Math.max(10, o.mins || 45)) * 60;
@@ -358,7 +360,7 @@ function loop(o) {
   const tc = (p) => p.reduce((x, e) => x + base(e), 0); const c0 = Math.min(...pick.map((q) => tc(q[2])));
   const options = pick.map(([, brg, p], k) => {
     const d = describe(p, walk, eb, dark); const st = steps(p);
-    return { ...d, name: k === 0 ? (o.goal === 'new' ? 'Most new streets' : o.goal === 'parks' ? 'Most park' : 'Best for you') : `Loop ${COMPASS[Math.round(brg / 45) % 8]}`, match: Math.round((100 * c0) / tc(p)), line: st.line, steps: st.steps, prof: profile(p) };
+    return { ...d, name: k === 0 ? (o.goal === 'new' ? 'Most new streets' : o.goal === 'parks' ? 'Most park' : o.goal === 'quiet' ? 'Quietest' : 'Best for you') : `Loop ${COMPASS[Math.round(brg / 45) % 8]}`, match: Math.round((100 * c0) / tc(p)), line: st.line, steps: st.steps, prof: profile(p) };
   });
   return { dark, mode: walk ? 'walk' : 'cycle', bike: walk ? null : o.bike || 'fixie', loop: true, options, offline: true };
 }

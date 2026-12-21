@@ -543,3 +543,14 @@ body:not(.map-ready) .maplibregl-ctrl-attrib { visibility: hidden; }
 .ag-one .pill { padding: 8px 16px; }
 .spark { width: 64px; height: 28px; flex: none; margin-left: auto; opacity: .8; }
 .along { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }
+/* a trip you might be about to make, above the search bar */
+.sug { padding: 0 0 10px; animation: rise .3s var(--ease); }
+.sug-top { display: flex; align-items: center; gap: 4px; }
+#sug-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 6px 12px 6px 6px; text-align: left; border-radius: 20px; background: var(--line); }
+#sug-go b { font-size: 17px; }
+#sug-go:active { transform: scale(.98); }
+#sug-go .hit-ico { flex: none; display: grid; place-items: center; }
+#sug-x { flex: none; width: 48px; height: 48px; color: var(--muted); }
+.sug-how { display: flex; gap: 8px; padding: 8px 2px 0; }
+.sug-how button { flex: 1; min-height: 44px; border-radius: 999px; background: var(--line); font-size: 15px; font-weight: 650; }
+.sug-how button:active { background: var(--ink); color: var(--on-ink); }

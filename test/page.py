@@ -101,7 +101,37 @@ def repeats(p):
     b = a.g.locator('#vw-speed').bounding_box(); a.g.mouse.click(b['x'] + b['width'] / 2, b['y'] + 60); a.w(400); check('a finger on the chart marks the place on the map', a.E("document.querySelectorAll('.along').length") == 1, a.E("$('vw-key').textContent")); a.shot('ride-speed')
     a.E("app.back()"); a.w(500); check('back: the trip', a.vis('again') and a.E("document.querySelectorAll('.along').length") == 0); a.E("app.back()"); check('back: you', a.vis('you') and not a.vis('again'))
     ms = a.E("(() => { const l = []; for (let i = 0; i < 1000; i++) l.push({ ...RIDES[i % RIDES.length], id: 'x' + i }); const t = performance.now(); trips(l); for (const r of l) tripRank(l, r); return performance.now() - t; })()"); check('a thousand rides sort quickly', ms < 1500, f'{ms:.0f} ms')
+    suggestions(a)
     check('repeats: no errors', not a.errs, a.errs[:3]); check('repeats: nothing fetched from anywhere else', not a.outside, a.outside[:3]); a.close()
+
+
+def suggestions(a):
+    """the trip you're likely to make, on the made-up rides: at a few times and places, then the card itself"""
+    a.E("""(() => { const g = trips(RIDES).all[0].at; const p = (x, name, cat) => ({ name, cat, lat: x[0], lon: x[1], kind: 'Saved' });
+      window.HOME = p(g.a, 'Home', 'home'); window.WORK = p(g.b, 'Work', 'work'); const d = new Date(); while (d.getDay() !== 3) d.setDate(d.getDate() - 1); window.on = (h, m, k = 0) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + k, h, m);
+      window.ask = (when, me, list, saved) => { const s = likely(when, me, list, saved); return s && `${s.to.name || 'a place'}: ${s.why}`; }; })()""")
+    for what, js, want in (
+        ('a weekday morning at home: work', 'ask(on(8, 10), HOME, RIDES, [HOME, WORK])', 'Work: You often'),
+        ('no saved places: still where you usually go', 'ask(on(8, 10), HOME, RIDES, [])', 'a place: You often'),
+        ('no rides yet: the commute', 'ask(on(8, 10), HOME, [], [HOME, WORK])', 'Work: Off to work?'),
+        ('no rides, at work at two: home', 'ask(on(14, 0), WORK, [], [HOME, WORK])', 'Home: Heading back?'),
+        ('at home in the evening: nothing', 'ask(on(21, 0), HOME, RIDES, [HOME, WORK])', None),
+        ('at home on a Saturday, no rides: nothing', 'ask(on(8, 10, 3), HOME, [], [HOME, WORK])', None),
+        ('nothing known: nothing', 'ask(on(8, 10), HOME, [], [])', None),
+    ):
+        got = a.E(js); check(f'suggests, {what}', got is None if want is None else bool(got) and got.startswith(want), got)
+    while a.E("app.back()"): a.w(100)
+    a.E("S.saved = [HOME, WORK]"); la, lo = a.E("[WORK.lat, WORK.lon]"); a.loc(la, lo); a.w(800)
+    check('away from home: the card', a.vis('sug') and a.E("$('sug-name').textContent") == 'Home', a.E("$('sug-why').textContent")); a.shot('suggest')
+    for how, goal, name in (('quiet', 'quiet', 'Quietest'), ('parks', 'parks', ''), ('fast', 'usual', 'astest')):
+        a.g.click(f'#sug-how button[data-how="{how}"]'); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.w(900)
+        check(f'planned {how}', a.E("SET.goal") == goal and name in a.E("S.res.options[S.sel].name") and a.E("S.to.name") == 'Home', a.E("S.res.options[S.sel].name + ', ' + $('budget-gain').textContent"))
+        if how == 'quiet': a.shot('suggest-quiet')
+        a.E("$('sheet-x').click()"); a.w(500)
+    check('the next trip starts as usual', a.E("SET.goal") == 'usual' and a.vis('sug'))
+    a.g.click('#sug-go'); a.g.wait_for_function("S.res && S.res.options", timeout=30000); check('a tap on it: the usual way', a.E("SET.goal") == 'usual' and a.E("S.sel") == 0); a.E("$('sheet-x').click()"); a.w(500)
+    a.E("$('gear').click()"); a.w(400); a.E("$('sugs').click()"); a.w(300); check('turned off in settings', not a.vis('sug')); a.E("$('sugs').click()"); a.w(300); check('and on again', a.vis('sug')); a.E("$('set-back').click()"); a.w(400)
+    a.g.click('#sug-x'); a.w(400); check('not that: gone', not a.vis('sug'))
 
 
 with sync_playwright() as p:

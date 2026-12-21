@@ -51,6 +51,9 @@ const track = new Int32Array(plan.line.flatMap(([lo, la]) => [Math.round(la * 1e
 r = await call('visit', track); check(r.out.metres > 0, `a ride along it: ${(r.out.metres / 1000).toFixed(1)} km of new streets, ${r.ms} ms`);
 r = await call('streets'); check(r.out.features.length > 0, `your streets: ${r.out.features.length} lines`);
 r = await call('been', [track]); check(r.out.streets > 0, `matched again from the tracks: ${r.out.streets} streets, ${r.ms} ms`);
+// quieter: never more on busy roads than the usual way
+r = await call('plan', { a, b, mode: 'cycle' }); const usual = r.out.options[0]; r = await call('plan', { a, b, mode: 'cycle', goal: 'quiet', mins: 10 });
+const qt = r.out.options && r.out.options.find((x) => x.name.startsWith('Quietest')); check(qt && (qt.metres * qt.busy) <= usual.metres * usual.busy + 100 * 50, `quieter: ${qt && `${qt.busy}% busy, ${Math.round(qt.secs / 60)} min`}, usually ${usual.busy}%, ${Math.round(usual.secs / 60)} min (${r.ms} ms)`);
 // leaning towards new streets: a "Most new streets" option when one fits in the extra 10 minutes (in hills it may not)
 r = await call('plan', { a, b, mode: 'cycle', goal: 'new', mins: 10 }); check(r.out.options && r.out.options.length > 0, `new streets: ${r.out.options && r.out.options.map((x) => `${x.name} new ${x.new} m`).join(' | ')}`);
 r = await call('plan', { a: [0, 0], b, mode: 'cycle' }); check(!!r.out.error, `outside the map: "${r.out.error}"`);
