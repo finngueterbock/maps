@@ -1,4 +1,4 @@
-"""The region being built, from region.json, and the routing taste, from taste.json."""
+"""The region being built, from a file in regions/, and the routing taste, from taste.json."""
 import json
 import math
 import os
@@ -14,8 +14,7 @@ def _strip(d):
 
 
 class Region:
-    def __init__(self, path=None):
-        path = path or os.path.join(ROOT, 'region.json')
+    def __init__(self, path):
         with open(path) as f:
             r = _strip(json.load(f))
         self.raw = r
@@ -25,6 +24,7 @@ class Region:
         self.language = r.get('language', 'en')
         self.voice = r.get('voice', 'en-GB')
         self.official = r.get('official_routes') or ''
+        self.drives_on = r.get('drives_on', 'left')
         self.maxzoom = int(r.get('tiles_maxzoom', 15))
         self.slug = r.get('slug') or ''.join(c if c.isalnum() else '-' for c in self.name.lower()).strip('-')
 

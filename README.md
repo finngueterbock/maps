@@ -26,11 +26,12 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - Trips you repeat, Strava style: your times plotted by date and by when you leave, and your speed along the way against your usual
 - Material You colours from your wallpaper, or pick a theme
 - Battery saver mode with a black screen, on its own switch or with the phone's
+- Several cities in one app: picked by where you are, or by hand in Settings
 - Updates itself from GitHub releases
 
 ## Install
 
-Needs Android 13+. To try the London build, download `maps.apk` from [the latest release](../../releases/latest), then download the map when the app asks (about 210 MB).
+Needs Android 13+. Download `maps.apk` from [the latest release](../../releases/latest), then download your city's map when the app asks. This build has Barcelona and London (about 210 MB). You only download the ones you use.
 
 ## Build it for your city
 
@@ -40,7 +41,7 @@ Needs Android 13+. To try the London build, download `maps.apk` from [the latest
    tools/make-key.sh YOU/maps
    ```
    It saves the key to `~/maps-release.jks` and adds it to your repo's secrets. Back it up: without it, installed apps can't update.
-3. Edit `region.json`. Set `name` and `extract` (a `.osm.pbf` link from [Geofabrik](https://download.geofabrik.de)), plus `bbox` if the extract is much bigger than you need. `official_routes` is set up for London, so change it or set it to `""`.
+3. Add your city as a file in `regions/` (copy one that's there, and delete any you don't want). Set `name`, `slug` and `extract` (a `.osm.pbf` link from [Geofabrik](https://download.geofabrik.de)), plus `bbox` if the extract is much bigger than you need. Set `drives_on` to the side traffic drives on. `official_routes` in `london.json` is only for London: use `""` elsewhere.
 4. Run the **Release** workflow from the Actions tab. London takes about 5 minutes.
 5. Install `maps.apk` from your fork's releases.
 
@@ -58,9 +59,9 @@ Needs Python 3.10+ and [`pmtiles`](https://github.com/protomaps/go-pmtiles/relea
 
 ```sh
 pip install -r pipeline/requirements.txt
-python pipeline/build.py      # routing and search data
-tools/tiles.sh                # map tiles
-python tools/serve.py         # http://localhost:8000
+python pipeline/build.py regions/barcelona.json    # routing and search data
+tools/tiles.sh out/data/barcelona                  # map tiles
+python tools/serve.py                              # http://localhost:8000
 ```
 
 This runs the UI and router in a browser, which is enough for most changes. For tests and APK builds, see [development](docs/development.md).
@@ -83,7 +84,7 @@ test/             router and UI tests
 
 ## Limitations
 
-- Android only, one region per build.
+- Android only.
 - The UI and voice directions are in English.
 - Search only handles the Latin alphabet.
 - No live traffic. Road busyness is estimated from the road type.

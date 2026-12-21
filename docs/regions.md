@@ -1,14 +1,20 @@
-# Choosing a region
+# Choosing your cities
 
-Everything about the area the app covers is in [`region.json`](../region.json):
+Each city the app covers has a file in [`regions/`](../regions), and the app offers all of them. To add one, copy a file and change it; to drop one, delete its file. Then run the Release workflow. The first by file name is the one the app starts on before it knows where you are.
+
+In the app, Settings, **City** has **Auto** (the city whose box you're in; it stays on the last one when you're in none of them, and never changes during a trip or a ride) and each city to pick by hand. Each is a download of its own, and stays on the phone when you change.
+
+[`london.json`](../regions/london.json):
 
 ```json
 {
   "name": "London",
+  "slug": "london",
   "extract": "https://download.geofabrik.de/europe/united-kingdom/england/greater-london-latest.osm.pbf",
   "bbox": null,
   "language": "en",
   "voice": "en-GB",
+  "drives_on": "left",
   "official_routes": "^(C|Q|CS)\\d+[A-Z]?$|Cycleway|Quietway|Superhighway",
   "tiles_maxzoom": 15
 }
@@ -20,11 +26,15 @@ Keys starting with `_` are notes for people and are ignored.
 
 What the app calls the region: "maps for London", "That is outside London, where this map stops", and the release titles.
 
+## `slug`
+
+A short name for file names: lower case letters, digits and dashes. It goes in front of the city's files in a release (`london-map.pmtiles`), so don't change it later: phones would download the city again.
+
 ## `extract`
 
 A link to an OpenStreetMap extract in `.osm.pbf` form that covers your area. [Geofabrik](https://download.geofabrik.de/) has them for every country and, in many countries, for regions and cities: click down to the smallest one that covers everywhere you'd ride, and copy the link to its `.osm.pbf` file.
 
-Other sources work too, such as [BBBike](https://extract.bbbike.org/) (cut to any box, by email) or your own file: `python pipeline/build.py --pbf my-area.osm.pbf` uses a file you already have instead of downloading one.
+Other sources work too, such as [BBBike](https://extract.bbbike.org/) (cut to any box, by email) or your own file: `python pipeline/build.py regions/my-area.json --pbf my-area.osm.pbf` uses a file you already have instead of downloading one.
 
 ## `bbox`
 
@@ -62,6 +72,10 @@ The app's own words (buttons, directions on screen) are in English. To change th
 ## `voice`
 
 The voice for spoken turns, as a language and country: `en-GB`, `es-ES`, `ca-ES`, `de-DE`, `fr-FR`. The phone needs that voice installed (Android Settings, System, Languages, Text-to-speech output). The spoken words come from the same strings as the ones on screen, so they're English unless you change those too.
+
+## `drives_on`
+
+The side traffic drives on, `left` or `right`. Turning across the traffic takes longer: that's a right turn in London and a left turn in Barcelona. It also says which way a bike lane tagged on one side of a street goes.
 
 ## `official_routes`
 

@@ -186,7 +186,7 @@
       <label class="set"><svg class="ic"><use href="#i-clock"/></svg><span>Suggest trips<small>Home, work and trips you often make</small></span><input type="checkbox" id="sugs"></label>
     </div>
     <div class="set-card">
-      <button type="button" class="set" data-opt="data"><svg class="ic"><use href="#i-area"/></svg><span>Map data</span><em></em></button>
+      <button type="button" class="set" data-opt="data"><svg class="ic"><use href="#i-area"/></svg><span>City and map data</span><em></em></button>
       <button type="button" class="set" data-opt="app"><svg class="ic"><use href="#i-other"/></svg><span>Help and updates</span><em></em></button>
     </div>
     <p class="lede" id="version"></p>
@@ -219,6 +219,7 @@
     <label class="set"><span>Floating map<small>While guiding, swipe home and the map carries on in a small window</small></span><input type="checkbox" id="float"></label>
   </section>
   <section class="opt-part" id="opt-data">
+    <div class="set col"><span>City<small id="city-text"></small></span><div class="row chips" id="city" role="radiogroup" aria-label="City"></div></div>
     <div class="set"><span>Map data<small id="data-text"></small></span><button type="button" id="data-get" class="pill ghost">Check</button></div>
   </section>
   <section class="opt-part" id="opt-app">
@@ -279,11 +280,12 @@
   <p class="lede" id="pe-where"></p>
   <div class="row"><button type="button" id="pe-save" class="pill go big">Save</button><button type="button" id="pe-go" class="pill ghost">Go here</button><button type="button" id="pe-del" class="pill ghost">Remove</button></div>
 </section>
-<!-- the first time: the map data for the region, as one download -->
+<!-- the first time: the map data for the city, as one download, and which city -->
 <section id="welcome" class="glass welcome" hidden>
   <img src="/icon.png" alt="" class="wel-icon" width="72" height="72">
   <h2 class="title">maps for <span id="wel-name"></span></h2>
   <p class="lede" id="wel-text"></p>
+  <div class="row chips" id="wel-city" role="radiogroup" aria-label="City"></div>
   <div class="wel-track" hidden><i id="wel-bar"></i></div>
   <button type="button" id="wel-get" class="pill go big">Download the map</button>
 </section>

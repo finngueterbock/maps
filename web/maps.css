@@ -473,6 +473,7 @@ body:not(.map-ready) .maplibregl-ctrl-attrib { visibility: hidden; }
 .welcome .wel-icon { border-radius: 20px; image-rendering: pixelated; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); }
 .welcome .title { margin: 4px 0 0; }
 .welcome .lede { margin: 0; }
+.welcome .chips { justify-content: center; margin: 0; }
 .welcome .pill.big { width: 100%; }
 .wel-track { width: 100%; height: 8px; border-radius: 4px; background: rgba(127, 127, 160, .25); overflow: hidden; }
 .wel-track[hidden] { display: none; }
@@ -494,6 +495,7 @@ body:not(.map-ready) .maplibregl-ctrl-attrib { visibility: hidden; }
 .help-card li .side { transform: rotate(90deg); }
 /* the Colours picker: each theme's background and main colour */
 .set.col { flex-direction: column; align-items: stretch; }
+.set .chips { margin: 0; }
 .pals { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 12px 6px; }
 .pals button { display: grid; justify-items: center; gap: 6px; padding: 4px 0; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 .pals i { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line); outline: 2px solid transparent; outline-offset: 3px; }

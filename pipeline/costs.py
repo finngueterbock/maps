@@ -83,8 +83,10 @@ class Costs:
         W = T['light_wait_s']; s.waits = np.where(s.J[2], W['junction'], W['crossing']) + W['extra']
         s.t, s.ok, s.ride = s.time(s.contra)
         _, _, s.strict = s.time(None)
-        tu = T['turn_s']; s.timeTurn = np.array([tu['left'], tu['right'], 25.])
-        d = T['dials']; s.routeTurn = s.timeTurn + np.array([d['turn'], d['turn'] * 1.2, 0])
+        tu = T['turn_s']; near, far = [tu['left'], 1.], [tu['right'], 1.2]     # taste.json is for driving on the left: turning right crosses the traffic
+        if T.get('drives_on') == 'right': near, far = far, near
+        s.timeTurn = np.array([near[0], far[0], 25.])
+        d = T['dials']; s.routeTurn = s.timeTurn + np.array([d['turn'] * near[1], d['turn'] * far[1], 0])
         s.day, s.dark = s.bike(d, d['off'])
         zero = {k: 0. for k in d}; zero['lane'] = zero['bus'] = 1.
         s.fast, _ = s.bike(zero, 0.)

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 /**
  * The page is served from inside the app, at a made-up https address that never reaches the network (Android sets
  * appassets.androidplatform.net aside for this): the page itself from the app's assets (web/ in the repo), the map
- * data from the files downloaded by Data, and /region.js, which tells the page which region it's for.
+ * data from the files downloaded by Data, and /region.js, which tells the page the cities there are and the one in use.
  */
 final class Web {
     static final String ORIGIN = "https://appassets.androidplatform.net";
@@ -47,7 +47,7 @@ final class Web {
         String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
         if (path.contains("..")) return nope(403);
         try {
-            if (path.equals("/region.js")) return text("application/javascript", "window.REGION=" + region(c) + ";");
+            if (path.equals("/region.js")) return text("application/javascript", "window.REGION=" + region(c) + ";window.CITIES=" + Data.cities(c) + ";window.CITYAUTO=" + Data.auto(c) + ";");
             if (path.startsWith("/data/")) {
                 File f = new File(Data.dir(c), path.substring(6));
                 if (!f.getParentFile().equals(Data.dir(c)) || !f.exists()) return nope(404);
@@ -58,12 +58,12 @@ final class Web {
         } catch (IOException e) { return nope(404); }
     }
 
-    /** The region: from the downloaded data, or as built into the app until there is some. */
+    /** The city in use: from its downloaded data, or as built into the app until there is some. */
     static String region(Context c) {
         File f = new File(Data.dir(c), "region.json");
         try {
             if (f.exists()) return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
-            try (InputStream in = c.getAssets().open("region.json")) { return new String(in.readAllBytes(), StandardCharsets.UTF_8); }
+            org.json.JSONObject o = Data.about(c, Data.city(c)); return o == null ? "{}" : o.toString();
         } catch (IOException e) { return "{}"; }
     }
 

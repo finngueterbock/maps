@@ -1,6 +1,6 @@
 /* Settings: a short page of what's set, and the small sheets that change it. Each sheet also opens from where you'd want it:
    the look from the layers button, route options from the kind of route, voice and 3D from the trip bar while riding. */
-const OPTS = { look: 'Map and colours', lite: 'Battery saver mode', routes: 'Route options', nav: 'While riding', data: 'Map data', app: 'Help and updates' };
+const OPTS = { look: 'Map and colours', lite: 'Battery saver mode', routes: 'Route options', nav: 'While riding', data: 'City and map data', app: 'Help and updates' };
 let optNow = '';
 function openOpt(k) {
   optNow = k; $('opt-title').textContent = OPTS[k]; for (const s of document.querySelectorAll('#opt .opt-part')) s.hidden = s.id !== `opt-${k}`;
@@ -14,7 +14,7 @@ function fillOpts() {
   for (const b of $('theme').children) b.classList.toggle('on', b.dataset.t === SET.theme); for (const b of $('lite').children) b.classList.toggle('on', b.dataset.v === liteSet());
   for (const k of ['voice', 'buzz', 'oneway', 'd3', 'streets', 'float']) $(k).checked = SET[k];
   $('lite-now').textContent = SAVER.on && SET.saver && !SET.lite ? (lite() ? "On, because your phone's battery saver is." : "Off until your phone's battery saver next comes on.") : ''; $('lite-now').hidden = !$('lite-now').textContent;
-  showSegs(); showPals(); showData(); showUpdSet();
+  showSegs(); showPals(); showCity(); showData(); showUpdSet();
 }
 // the page itself: each row with what it's set to
 function showSettings() {

@@ -1,11 +1,11 @@
 // Runs the phone's router (web/offline.js) in Node on a built data folder, and checks it plans, searches and makes loops.
-//   node test/router.mjs out/data [lat,lon lat,lon]
+//   node test/router.mjs out/data/london [lat,lon lat,lon]
 // With no points it picks two places from the search index, so it works for any region.
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const dir = process.argv[2] || 'out/data';
+const dir = process.argv[2] || 'out/data/london';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pack = JSON.parse(readFileSync(join(dir, 'pack.json')));
 let last = null;

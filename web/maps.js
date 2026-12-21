@@ -8,8 +8,9 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const cssv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const N = window.Native || browserPhone();
 const app = (window.app = {});
-// the region this copy of the app is for: name, middle, how far the map may go (region.js, from the data build)
+// the city in use: name, middle, how far the map may go; then all the cities there are, and whether it's picked by where you are (region.js)
 const REGION = Object.assign({ name: 'your area', centre: [0, 51.5], bounds: null, language: 'en' }, window.REGION || {});
+const CITIES = window.CITIES || []; let CITYAUTO = window.CITYAUTO !== false;
 // whether the map data is on the phone yet, and from when (the app downloads it: see Data.java)
 const DATA = (() => { try { return JSON.parse(N.data()); } catch { return { have: false }; } })();
 const T0 = Date.now();
@@ -326,9 +327,10 @@ function moved(p) {
   if (!p || !Number.isFinite(p.la)) return;
   S.me = p; S.meAt = Date.now(); if (!S.lastKept || S.meAt - S.lastKept > 15000) { S.lastKept = S.meAt; localStorage.setItem('maps.last', JSON.stringify([+p.lo.toFixed(4), +p.la.toFixed(4)])); }
   if (!S.nav) { glideStop(); me.setLngLat([p.lo, p.la]); }
-  if (!meShown) { me.setLngLat([p.lo, p.la]); me.addTo(map); meShown = true; if (!S.to && !S.ride) map.jumpTo({ center: [p.lo, p.la], zoom: 15 }); }
+  if (!meShown) { me.setLngLat([p.lo, p.la]); me.addTo(map); meShown = true; if (!S.to && !S.ride && inside([p.lo, p.la])) map.jumpTo({ center: [p.lo, p.la], zoom: 15 }); }
   const h = p.spd > 1.5 && Number.isFinite(p.brg) ? p.brg : S.heading;
   if (h !== null && h !== undefined) meEl.querySelector('.cone').style.transform = `rotate(${h}deg)`;
+  if (CITYAUTO) autoCity();
   if (S.nav) navStep(p);
   else if (S.follow) map.easeTo({ center: [p.lo, p.la], duration: 600 });
   if (S.ride) recTick();
@@ -477,7 +479,7 @@ for (const f of ['from', 'to']) {
     if (q.length < 2) { searching = false; hits(handy(), true); return; }
     const n = ++searchN; searching = true;
     typing = setTimeout(async () => {
-      const c = S.me ? [S.me.la, S.me.lo] : [map.getCenter().lat, map.getCenter().lng];
+      const c = S.me && inside([S.me.lo, S.me.la]) ? [S.me.la, S.me.lo] : [map.getCenter().lat, map.getCenter().lng];     // looking at another city: near the middle of the map
       const done = (list) => { searching = false; hits(list); if (enterWaits) { enterWaits = false; const b = $('hits').querySelector('button'); if (b) b.click(); } };
       // your own places first, then the phone's search
       const w = q.toLowerCase(); const mine = [...S.saved, ...recent.get()].filter((x, k, a) => x.name.toLowerCase().includes(w) && a.findIndex((y) => y.name === x.name) === k).slice(0, 4);
@@ -1444,7 +1446,7 @@ function quick() {
   if (home) chip('home', 'Home', go(home, 'home')); else chip('plus', 'Set home', () => { S.saving = { cat: 'home' }; openFind('to', true); $('find').classList.add('saving'); }, 'add');
   if (work) chip('work', 'Work', go(work, 'work')); else chip('plus', 'Set work', () => { S.saving = { cat: 'work' }; openFind('to', true); $('find').classList.add('saving'); }, 'add');
   const skip = new Set([home, work].filter(Boolean).map((p) => p.name));
-  for (const p of recent.get().filter((x) => !skip.has(x.name)).slice(0, 4)) chip(p.kind === 'Saved' ? CAT_IC[p.cat || LABEL_CAT[p.detail]] || 'star' : 'clock', p.name, go(p, 'recent'));
+  for (const p of recent.get().filter((x) => !skip.has(x.name) && inside([x.lon, x.lat])).slice(0, 4)) chip(p.kind === 'Saved' ? CAT_IC[p.cat || LABEL_CAT[p.detail]] || 'star' : 'clock', p.name, go(p, 'recent'));
   dockSize();
 }
 const order = (a, b) => (['home', 'work'].indexOf(a.cat) + 1 || 9) - (['home', 'work'].indexOf(b.cat) + 1 || 9) || a.name.localeCompare(b.name);
@@ -1582,6 +1584,39 @@ setInterval(() => { if (OFF.w && Date.now() - (OFF.used || Date.now()) > 600000 
 /* the map data in Settings, and the first time the app opens: download it, see when it was made, update it */
 const mb = (b) => `${Math.round(b / 1e6)} MB`;
 const dateOf = (stamp) => { const m = /^(\d{4})(\d{2})(\d{2})/.exec(stamp || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
+// the city: Auto goes by where you are, or pick one. Each city's data is a download of its own and stays on the phone, so
+// changing between ones you have is quick: the page just opens again on the other one.
+function cityAt(p) {     // the city a place is in (null: none of them). Where two overlap: the one in use, else the nearest middle
+  const at = CITIES.filter((c) => c.bbox && p.lo > c.bbox[0] && p.lo < c.bbox[2] && p.la > c.bbox[1] && p.la < c.bbox[3]);
+  const far = (c) => dist([p.lo, p.la], c.centre);
+  return at.find((c) => c.slug === REGION.slug) || at.sort((a, b) => far(a) - far(b))[0] || null;
+}
+let changing = false;
+function setCity(slug, auto) {
+  if (changing) return; CITYAUTO = auto; log('city', { slug, auto, from: REGION.slug });
+  changing = slug !== REGION.slug; N.city(slug, auto); if (!changing) showCity();
+}
+// Auto, as you move: only when nothing's going on that opening the page again would lose (a trip, a ride, a search, a download)
+function autoCity() {
+  const c = cityAt(S.me); if (!c || c.slug === REGION.slug || changing || (S.me.acc || 0) > 5000) return;
+  if (S.nav || S.ride || S.to || S.viewing || S.saving || S.choose || dataNow().busy || ['find', 'done', 'settings', 'you', 'places', 'place-edit', 'rides', 'pin'].some((id) => !$(id).hidden)) return;
+  try { if (JSON.parse(N.info()).recording) return; } catch { /* */ }     // a ride the page hasn't picked up yet
+  setCity(c.slug, true);
+}
+function pickCity(slug) {     // a tap: '' is Auto
+  if (S.nav || S.ride) { toast('After this ride'); return; }
+  const c = slug ? null : S.me && cityAt(S.me); setCity(slug || (c ? c.slug : REGION.slug), !slug);
+}
+let chipsFor = '';     // drawn again only when the choice changes: the welcome card refreshes as it downloads, and a tap would be lost
+function showCity() {
+  const now = `${CITYAUTO} ${REGION.slug}`; if (now !== chipsFor) for (const id of ['city', 'wel-city']) $(id).replaceChildren(...[{ slug: '', name: 'Auto' }, ...CITIES].map((c) => {
+    const on = CITYAUTO ? !c.slug : c.slug === REGION.slug; const b = el('button', on ? 'on' : '', c.name); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
+    b.onclick = () => pickCity(c.slug); return b;
+  }));
+  chipsFor = now;
+  const c = S.me && cityAt(S.me);
+  $('city-text').textContent = !CITYAUTO ? `Always ${REGION.name}` : c ? `${REGION.name}, from where you are` : `${REGION.name}. ${S.me ? "You're not in any of these cities, so it stays on the last one" : 'Changes when it knows where you are'}`;
+}
 function dataNow() { try { return JSON.parse(N.data()); } catch { return { have: false }; } }
 function showData() {
   const d = dataNow(); const t = $('data-text'); const b = $('data-get');
@@ -1596,16 +1631,17 @@ function showData() {
   };
 }
 // the first time (or after the data was removed): a welcome card over the empty map, with the download
+let welcomeT;
 function welcome() {
-  const d = dataNow(); const w = $('welcome'); w.hidden = !!DATA.have; if (DATA.have) return;
-  $('wel-name').textContent = REGION.name;
+  clearTimeout(welcomeT); if (changing) return; const d = dataNow(); const w = $('welcome'); w.hidden = !!DATA.have; if (DATA.have) return;
+  $('wel-name').textContent = REGION.name; showCity();
   const t = $('wel-text'); const b = $('wel-get'); const bar = $('wel-bar');
   if (d.have) { t.textContent = 'Ready. Opening the map…'; b.hidden = true; bar.style.width = '100%'; setTimeout(() => N.reload(), 600); return; }
   b.hidden = false; bar.parentElement.hidden = !d.busy;
   if (d.busy) { bar.style.width = `${d.size ? Math.round((100 * d.got) / d.size) : 2}%`; t.textContent = d.size ? `Downloading… ${mb(d.got)} of ${mb(d.size)}` : 'Starting…'; b.textContent = 'Stop'; }
-  else { t.textContent = `The map, routing and search for ${REGION.name} come as one download${d.size ? ` of ${mb(d.size)}` : ''}. Wi-Fi is best. After that, everything works with no signal.${d.error ? ` Last try: ${d.error}` : ''}`; b.textContent = 'Download the map'; }
-  b.onclick = () => { log('tap', { b: 'welcome download', what: b.textContent }); if (b.textContent === 'Stop') N.dataStop(); else N.dataGet(); setTimeout(welcome, 300); };
-  setTimeout(welcome, d.busy ? 700 : 3000);
+  else { t.textContent = `The map, routing and search for ${REGION.name} come as one download${d.size || REGION.bytes ? ` of ${mb(d.size || REGION.bytes)}` : ''}. Wi-Fi is best. After that, everything works with no signal.${d.error ? ` Last try: ${d.error}` : ''}`; b.textContent = 'Download the map'; }
+  b.onclick = () => { log('tap', { b: 'welcome download', what: b.textContent }); if (b.textContent === 'Stop') N.dataStop(); else N.dataGet(); clearTimeout(welcomeT); welcomeT = setTimeout(welcome, 300); };
+  welcomeT = setTimeout(welcome, d.busy ? 700 : 3000);
 }
 /* the basics: shown once, when there's a map and nothing else is going on */
 const HELPKEY = 'maps.help';
@@ -1706,6 +1742,7 @@ function browserPhone() {
     log() {}, send(k, n) { console.info('send', k, n); }, shareLog() { console.info('share log'); }, reload() { location.reload(); }, open(u) { window.open(u); },
     // the data is whatever the dev server has in out/data (tools/serve.py)
     data: () => JSON.stringify(window.DEVDATA || { have: false }), dataGet() {}, dataStop() {}, dataCheck() {},
+    city(slug, auto) { document.cookie = `city=${slug}; path=/`; document.cookie = `cityauto=${auto ? 1 : 0}; path=/`; if (slug !== REGION.slug) location.reload(); },
     start() { cur = `sim-${Date.now()}`; started = Date.now(); rides[cur] = []; },
     stop() { const id = cur; cur = null; return id || ''; },
     ride: (id) => JSON.stringify(rides[id] || []), rides: () => JSON.stringify(Object.keys(rides)),

@@ -1,0 +1,13 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Barcelona",
+  "slug": "barcelona",
+  "extract": "https://download.geofabrik.de/europe/spain/cataluna/cataluna-latest.osm.pbf",
+  "_bbox": "[west, south, east, north]: the city, Collserola, Sant Cugat, Badalona, the airport and the coast to Castelldefels, out of all of Catalonia.",
+  "bbox": [1.92, 41.25, 2.32, 41.53],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "right",
+  "official_routes": "",
+  "tiles_maxzoom": 15
+}
