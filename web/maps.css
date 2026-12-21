@@ -192,7 +192,7 @@ body.lite * { animation: none !important; }
 .flag { width: 18px; height: 18px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 14px rgba(0,0,0,.4); }
 .flag.a { background: var(--k1); } .flag.b { background: #ff6a3d; }
 .pin-pop { position: fixed; left: 12px; right: 12px; bottom: calc(var(--bottom) + 14px); z-index: 9; border-radius: 24px; padding: 14px 16px; animation: up .35s var(--ease); }
-#toast { position: fixed; left: 50%; top: calc(var(--top) + 76px); transform: translateX(-50%); z-index: 20; background: var(--ink); color: var(--on-ink); padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; box-shadow: var(--shadow); animation: drop .3s var(--ease); max-width: 90vw; text-align: center; }
+#toast { position: fixed; left: 50%; top: calc(var(--top) + 76px); transform: translateX(-50%); z-index: 62; background: var(--ink); color: var(--on-ink); padding: 10px 16px; border-radius: 999px; font-weight: 600; font-size: 14px; box-shadow: var(--shadow); animation: drop .3s var(--ease); max-width: 90vw; text-align: center; }
 
 /* settings */
 .set-list { overflow-y: auto; flex: 1; padding-top: 6px; }
@@ -554,3 +554,25 @@ body:not(.map-ready) .maplibregl-ctrl-attrib { visibility: hidden; }
 .sug-how { display: flex; gap: 8px; padding: 8px 2px 0; }
 .sug-how button { flex: 1; min-height: 44px; border-radius: 999px; background: var(--line); font-size: 15px; font-weight: 650; }
 .sug-how button:active { background: var(--ink); color: var(--on-ink); }
+/* settings: cards of rows, each with what it's set to; and the sheet that changes a group of them */
+.set-card { background: var(--solid); border: 1px solid var(--line); border-radius: 24px; margin: 0 2px 14px; overflow: hidden; }
+.set-card .set { width: 100%; min-height: 64px; padding: 12px 16px; text-align: left; justify-content: flex-start; }
+.set-card .set > span { flex: 1; min-width: 0; font-size: 16px; }
+.set-card .set:last-child, .opt-part .set:last-child { border-bottom: 0; }
+.set-card .set > .ic { color: var(--accent); }
+.set-card em { font-style: normal; color: var(--muted); font-size: 14.5px; text-align: right; max-width: 48%; }
+.set-card em.new { color: var(--accent); font-weight: 700; }
+.set-card button.set:active { background: var(--line); }
+.set-card.need { border-color: var(--accent); }
+.opt { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; background: rgba(8, 6, 18, .45); }
+.glass.opt-card { background: var(--bg); width: 100%; max-height: 86vh; overflow-y: auto; border-radius: 28px 28px 0 0; border-bottom: 0; padding: 14px 16px calc(var(--bottom) + 18px); animation: up .3s var(--ease); }
+.opt-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.opt-head .title { font: 800 20px var(--display); margin: 6px; }
+.opt-part .seg.wide { margin: 8px 0 10px; } .opt-part .seg.wide button { font-size: 14.5px; }
+.opt-part .seg.wide button[data-v=auto] { flex: 1.9; }
+.style-menu .style-more { border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; margin-top: 4px; }
+#toast button { margin: -6px -8px -6px 12px; padding: 8px 12px; border-radius: 999px; font-weight: 750; background: color-mix(in srgb, var(--on-ink) 16%, transparent); }
+#toast:has(button) { display: flex; align-items: center; justify-content: space-between; width: max-content; text-align: left; }
+.hits-clear { justify-content: center; color: var(--muted); font-size: 14px; font-weight: 600; }
+.opt-part .set:has(.seg button:nth-child(3)) { flex-direction: column; align-items: stretch; } .opt-part .set .seg:has(button:nth-child(3)) { display: flex; } .opt-part .set .seg:has(button:nth-child(3)) button { flex: 1; }
+body.navigating #toast { top: calc(var(--top) + 150px); }     /* clear of the next turn */

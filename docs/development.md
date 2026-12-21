@@ -34,6 +34,8 @@ python tools/serve.py             # http://localhost:8000
 
 It serves `web/` and the data in `out/data` (`--data` for another folder, `--port` for another port). Open it in a phone-sized window (your browser's device toolbar). A stand-in for the phone takes the place of the Android side: spoken turns go to the console, rides are kept until you reload.
 
+To try lite mode as battery saver turns it on, run `localStorage.setItem('dev.saver', '1')` in the console and reload.
+
 You start in the middle of the region. To be somewhere else, add `?at=51.5074,-0.1278` to the address, or move in the console:
 
 ```js
@@ -103,6 +105,7 @@ To see the page's console and inspect it, open `chrome://inspect` in Chrome on t
 | Colours, for the page and the map | `web/theme.js`: add a line to `THEMES` with a name, a hue (0 to 360, OKLCH) and a chroma, and it shows up in Settings |
 | Rides, stats, all rides on the map | `showYou()` and `showRides()` in `web/maps.js` |
 | Trips you repeat, their charts, speed along a ride | `web/repeats.js` |
+| Settings and the sheets that change them | `web/options.js`, `#settings` and `#opt` in `web/index.html` |
 | Suggested trips | `likely()` in `web/suggest.js` |
 | Planning, options, turns | `plan1()`, `steps()` in `web/offline.js` |
 | Round trips | `loop()` in `web/offline.js` |

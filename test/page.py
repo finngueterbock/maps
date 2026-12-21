@@ -131,11 +131,47 @@ def suggestions(a):
     check('the next trip starts as usual', a.E("SET.goal") == 'usual' and a.vis('sug'))
     a.g.click('#sug-go'); a.g.wait_for_function("S.res && S.res.options", timeout=30000); check('a tap on it: the usual way', a.E("SET.goal") == 'usual' and a.E("S.sel") == 0); a.E("$('sheet-x').click()"); a.w(500)
     a.E("$('gear').click()"); a.w(400); a.E("$('sugs').click()"); a.w(300); check('turned off in settings', not a.vis('sug')); a.E("$('sugs').click()"); a.w(300); check('and on again', a.vis('sug')); a.E("$('set-back').click()"); a.w(400)
-    a.g.click('#sug-x'); a.w(400); check('not that: gone', not a.vis('sug'))
+    a.g.click('#sug-x'); a.w(400); check('not that: gone', not a.vis('sug')); a.g.click('#toast button'); a.w(200); check('and a way to stop them for good', a.E('SET.sugs') is False)
+
+
+def options(p):
+    """settings where they're used, and lite mode with battery saver: on by itself, and off when you say so"""
+    a = Page(p, theme='auto'); row = lambda k: a.E(f"document.querySelector('#settings [data-opt=\"{k}\"] em').textContent")
+    lo, la = a.region['centre']; a.E("SET.theme = 'light'; save(); restyle()"); a.w(500)
+    a.g.click('#you-open'); a.g.click('#gear'); a.w(500); check('settings: every row says what it is', all(row(k) for k in ('look', 'lite', 'routes', 'nav', 'data')), [row(k) for k in ('look', 'lite', 'routes', 'nav', 'data', 'app')])
+    check('settings fit on one screen', a.E("(() => { const e = document.querySelector('.set-list'); return e.scrollHeight <= e.clientHeight + 1; })()")); check('nothing to fix: no permissions row', not a.vis('perm-card')); a.shot('settings-day')
+    for k in ('lite', 'routes', 'nav', 'data', 'app'):
+        a.g.click(f'#settings [data-opt="{k}"]'); a.w(450); check(f'its sheet: {k}', a.vis('opt') and a.E("[...document.querySelectorAll('.opt-part')].filter(e => !e.hidden).map(e => e.id)") == [f'opt-{k}']); a.shot(f'sheet-{k}')
+        if k == 'nav': a.g.click('#voice')
+        a.g.mouse.click(200, 60); a.w(250); check('a tap outside closes it', not a.vis('opt'))
+    check('the row follows the change', 'oice' not in row('nav'), row('nav')); a.E("SET.voice = true; save(); app.back(); app.back()")
+    a.g.click('#layers'); a.w(300); check('layers button: map and colours', a.vis('opt-look') and a.vis('opt')); a.g.click('#streets'); check('your streets off', a.E('SET.streets') is False); a.g.click('#streets'); a.E('app.back()')
+    # battery saver
+    lite = lambda: a.E("[lite(), document.documentElement.dataset.theme]")
+    a.E("fromPhone('saver', {on: true})"); a.w(500); check('battery saver brings lite mode, and says so', lite() == [True, 'dark'] and a.vis('toast'), a.E("$('toast').textContent")); a.shot('saver')
+    a.g.click('#toast button'); a.w(400); check('turned off from there: day again', lite() == [False, 'light'])
+    a.E("localStorage.setItem('dev.saver', '1')"); a.g.add_init_script("localStorage.setItem('maps.set', JSON.stringify({theme: 'light'}))"); a.g.reload(); a.g.wait_for_function("document.body.classList.contains('map-ready')", timeout=30000); a.w(1500)
+    check('opened again with battery saver still on: stays off', a.E('SAVER.on') is True and lite() == [False, 'light'])
+    a.E("fromPhone('saver', {on: false})"); a.E("fromPhone('saver', {on: true})"); a.w(300); check('the next time battery saver comes on: lite again', lite() == [True, 'dark'])
+    # while riding, with battery saver on: day with one tap
+    for i in range(3): a.loc(la, lo); a.w(200)
+    a.E("$('toast').hidden = true; S.to = (() => { const r = [0.01, 0.015, 0.02]; return { name: 'There', kind: 'Pin', lat: S.me.la + r[0], lon: S.me.lo + r[0] }; })(); plan()"); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.w(900)
+    a.g.click('#style'); a.w(200); a.shot('route-menu'); a.g.click('.style-more'); a.w(400); check('route options from the kind of route', a.vis('opt-routes') and a.vis('opt') and not a.vis('goals')); n = a.E('S.planN'); a.g.click('#hills button[data-v="avoid"]'); a.w(300); check('a change there plans again', a.E('S.planN') > n); a.g.wait_for_function("S.res && S.res.options"); a.E("app.back(); SET.hills = 'normal'; save()")
+    a.E("$('go').click()"); a.w(1200); a.E('navMore(true)'); a.w(600); check('guiding in lite', lite()[0] is True and a.E("$('nm-theme').disabled") is False); a.shot('nav-lite')
+    a.g.click('#nm-theme'); a.w(800); check('Day while guiding turns lite off', lite() == [False, 'light']); a.shot('nav-day')
+    a.g.click('#nm-set'); a.w(500); check('voice and 3D over the trip', a.vis('opt-nav') and a.vis('opt') and not a.vis('settings')); a.shot('nav-options'); a.E('app.back()'); check('back: still guiding', a.vis('hud') and not a.vis('opt'))
+    a.E("$('nav-end').click()"); a.w(1500); a.E("$('done-skip').click()"); a.w(500)
+    # lite with battery saver, turned off for good
+    a.E("openOpt('lite')"); a.g.click('#lite button[data-v="off"]'); a.E("fromPhone('saver', {on: false})"); a.E("fromPhone('saver', {on: true})"); a.w(200); check('set to Off: battery saver changes nothing', a.E('lite()') is False)
+    a.g.click('#lite button[data-v="on"]'); check('and On is on', a.E('lite()') is True); a.g.click('#theme button[data-t="light"]', force=True) if a.vis('opt-look') else a.E("pickTheme('light')"); check('Day turns that off too', lite() == [False, 'light'] and a.E('SET.lite') is False); a.E('app.back()')
+    a.E("recent.add({name: 'A place', kind: 'Place', lat: S.me.la, lon: S.me.lo}); openFind('to')"); a.w(500); a.g.click('.hits-clear'); a.w(300); check('recent searches cleared from the search', a.E('recent.get().length') == 0)
+    check('options: no errors', not a.errs, a.errs[:3]); a.close()
 
 
 with sync_playwright() as p:
+    if '--options' in sys.argv: options(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     repeats(p)
+    if not ONLY: options(p)
     if ONLY: print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     a = Page(p)
     check('opens with no errors', not a.errs, a.errs[:3])
@@ -194,12 +230,13 @@ with sync_playwright() as p:
       for (const id of Object.keys(THEMES)) for (const d of [true, false]) { const v = themeFor(id, d, false, null).vars; if (!v['--bg']) continue;
         for (const [f, b, n] of [['--text', '--bg', 7], ['--muted', '--bg', 4.5], ['--muted', '--solid', 4.5], ['--accent', '--solid', 4.5], ['--on-go', '--go', 4.5], ['--on-ink', '--ink', 7]]) if (con(v[f], v[b]) < n) bad.push(`${id} ${d ? 'night' : 'day'} ${f} on ${b} ${con(v[f], v[b]).toFixed(1)}`); }
       return bad; })()"""); check('themes: contrast', not low, low)
+    a.g.click('#settings [data-opt="look"]'); a.w(500); a.shot('settings-look')
     a.g.click('#pals button:has-text("Green")'); a.g.wait_for_function("map.isStyleLoaded() && map.getLayer('rides')", timeout=15000)
     acc = a.E("cssv('--accent')"); check('a theme recolours the page and the map', acc == a.E("themeFor('green', true, false).vars['--accent']") and a.E("map.getPaintProperty('route', 'line-color')") == acc, acc)
     a.g.click('#pals button:has-text("Gradient")'); a.w(1500); check('back to the gradient', a.E("cssv('--go')").startswith('linear-gradient') and a.E("cssv('--bg')") == '#0f0c1d')
     a.E("SET.palette = 'system'; save(); restyle()"); a.w(800)
     t = a.E("$('data-text').textContent"); check('settings show the map data', a.region['name'] in t, t)
-    a.shot('settings')
+    a.E('app.back()'); a.w(300); check('back: the sheet, then settings', a.vis('settings') and not a.vis('opt')); a.shot('settings')
     a.E("app.back()"); check('back: settings, then you, then the map', a.vis('you') and not a.vis('settings')); a.E("app.back()"); check('and the map', not a.vis('you'))
     check('no errors along the way', not a.errs, a.errs[:3]); check('nothing fetched from anywhere else', not a.outside, a.outside[:3])
     a.close()
@@ -211,7 +248,7 @@ with sync_playwright() as p:
     h = Page(p, helped=False); h.w(1000); check('first time with a map: the basics', h.vis('help')); h.shot('basics')
     h.g.click('#help-ok'); h.g.reload(); h.g.wait_for_function("document.body.classList.contains('map-ready')"); h.w(2500)
     check('only once', not h.vis('help'))
-    h.g.click('#you-open'); check('you with no rides yet', not h.vis('you-stats')); h.g.click('#gear'); h.g.click('#help-open'); check('again from settings', h.vis('help'))
+    h.g.click('#you-open'); check('you with no rides yet', not h.vis('you-stats')); h.g.click('#gear'); h.g.click('#settings [data-opt="app"]'); h.g.click('#help-open'); check('again from settings', h.vis('help'))
     check('back closes it', h.E("app.back()") is True and not h.vis('help')); check('no errors with the basics', not h.errs, h.errs[:3]); h.close()
     # day look, for the pictures
     if SHOTS:

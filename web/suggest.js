@@ -39,7 +39,7 @@ async function suggest(now = new Date()) {
     const k = S.res.options.findIndex((o) => /fastest/i.test(o.name)); if (k > 0) choose(k, true);
   };
   $('sug-go').onclick = go('usual'); for (const b of $('sug-how').children) b.onclick = go(b.dataset.how);
-  $('sug-x').onclick = () => { localStorage.setItem('maps.sugoff', JSON.stringify({ key: keyOf(s.to), until: Date.now() + 3 * 3600000 })); log('tap', { b: 'not that' }); suggest(); };
+  $('sug-x').onclick = () => { localStorage.setItem('maps.sugoff', JSON.stringify({ key: keyOf(s.to), until: Date.now() + 3 * 3600000 })); log('tap', { b: 'not that' }); suggest(); toast('Hidden for now', 5000, 'Stop suggesting', () => { SET.sugs = false; $('sugs').checked = false; save(); log('setting', { sugs: false }); suggest(); }); };
 }
 // again when you've moved, and every minute as the time goes by
 function suggestMoved() { if (!sugAt || !S.me || apart(sugAt, { lat: S.me.la, lon: S.me.lo }) > 150) suggest(); }

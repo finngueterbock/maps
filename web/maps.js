@@ -37,13 +37,17 @@ const LOCAL = {
 };
 
 /* ---------- settings ---------- */
-const SET = Object.assign({ theme: 'auto', palette: 'system', span: 'all', lite: false, voice: true, buzz: true, oneway: true, d3: true, streets: true, float: true, sugs: true, mode: 'fixie', goal: 'usual', hills: 'normal', extra: 25, mins: 10, night: 'auto' },
+const SET = Object.assign({ theme: 'auto', palette: 'system', span: 'all', lite: false, saver: true, voice: true, buzz: true, oneway: true, d3: true, streets: true, float: true, sugs: true, mode: 'fixie', goal: 'usual', hills: 'normal', extra: 25, mins: 10, night: 'auto' },
   JSON.parse(localStorage.getItem('maps.set') || '{}'));
 const save = () => localStorage.setItem('maps.set', JSON.stringify(SET));
 // lite mode: on in Settings, or on by itself while the phone's battery saver is (unless turned off for this go of it)
 const SAVER = { on: false, skip: false };
-try { SAVER.on = !!(window.Native && window.Native.saver && window.Native.saver()); } catch { /* old app */ }
-const lite = () => SET.lite || (SAVER.on && !SAVER.skip);
+try { SAVER.on = !!(N.saver && N.saver()); } catch { /* old app */ }
+SAVER.skip = SAVER.on && localStorage.getItem('maps.saver') === 'skip'; if (!SAVER.on) localStorage.removeItem('maps.saver');
+const lite = () => SET.lite || (SET.saver && SAVER.on && !SAVER.skip);
+// turned off by hand while battery saver's on: it stays off, even if the app's closed, until battery saver goes off
+function saverSkip(on) { SAVER.skip = on; if (on) localStorage.setItem('maps.saver', 'skip'); else localStorage.removeItem('maps.saver'); }
+function liteOff() { SET.lite = false; if (SAVER.on) saverSkip(true); save(); }
 // every trip starts on your own bike, the usual way: a change of bike or route style is for that trip only ('fixie' is the bike's name inside)
 const FRESH = { mode: 'fixie', goal: 'usual' };
 Object.assign(SET, FRESH);
@@ -333,7 +337,7 @@ function moved(p) {
 // lite turned on or off (by hand or by battery saver): GPS rate, the black map and the screen
 function liteNow() {
   try { N.lite(lite()); } catch { /* */ } restyle();
-  if (S.nav) { N.awake(!lite()); shine(); if (S.me) camera(S.me, true); } if (!$('settings').hidden) $('lite').checked = SET.lite;
+  if (S.nav) { N.awake(!lite()); shine(); if (S.me) camera(S.me, true); } if (!$('settings').hidden) showSettings(); if (optNow) fillOpts();
   if (navOpen()) navFill();
 }
 // the screen in lite while guiding: after dark as dim as the phone goes, a little brighter as a turn comes up so the junction
@@ -356,7 +360,7 @@ window.fromPhone = (what, d) => {
   else if (what === 'ride') { if (d.type === 'end') rideEnded(d); else { if (S.ride) { S.ride.metres = d.metres; S.ride.secs = d.secs; } if (!S.meAt || Date.now() - S.meAt > 1500) moved(d); } }
   else if (what === 'insets') { const r = document.documentElement.style; r.setProperty('--top', `${d.top}px`); r.setProperty('--bottom', `${d.bottom}px`); r.setProperty('--kb', `${d.keyboard}px`); localStorage.setItem('maps.insets', JSON.stringify({ top: d.top, bottom: d.bottom })); booted(); }
   else if (what === 'resume') { loadStreets(); phoneColours(); restyle(); checkRide(); showUpdate(); suggest(); if (!$('settings').hidden) showUpdSet(); }
-  else if (what === 'saver') { if (!!d.on !== SAVER.on) { SAVER.on = !!d.on; SAVER.skip = false; log('battery saver', { on: SAVER.on }); liteNow(); } }
+  else if (what === 'saver') { if (!!d.on !== SAVER.on) { SAVER.on = !!d.on; saverSkip(false); log('battery saver', { on: SAVER.on }); liteNow(); saverTold(); } }
   else if (what === 'perms') showPerms();
   else if (what === 'colors') { phoneColours(); restyle(); }
   else if (what === 'pip') { S.pip = !!d.on; document.body.classList.toggle('pip', S.pip); log('floating', { on: S.pip, w: innerWidth, h: innerHeight }); pipLayers(); if (S.nav && S.me) setTimeout(() => camera(S.me, true), 300); }
@@ -392,7 +396,8 @@ async function loadStreets() {
   } catch (e) { log('streets failed', { e: String(e) }); } finally { streetsBusy = false; }
 }
 $('layers').classList.toggle('on', SET.streets);
-$('layers').onclick = () => { SET.streets = !SET.streets; save(); $('layers').classList.toggle('on', SET.streets); $('streets').checked = SET.streets; streetsVis(); loadStreets(); toast(SET.streets ? 'Showing your streets' : 'Your streets hidden'); log('tap', { b: 'streets', on: SET.streets }); };
+$('layers').onclick = () => openOpt('look');
+function flipStreets() { SET.streets = !SET.streets; save(); $('layers').classList.toggle('on', SET.streets); $('streets').checked = SET.streets; streetsVis(); loadStreets(); toast(SET.streets ? 'Showing your streets' : 'Your streets hidden'); log('tap', { b: 'streets', on: SET.streets }); };
 
 /* ---------- search ---------- */
 const ICON = { Saved: '★', Home: '⌂', Station: 'Ⓡ', Street: '—', Address: '#', Postcode: 'PC', Area: '◎', Park: '❦', Me: '◉', Pin: '⚑' };
@@ -457,8 +462,9 @@ function hits(list, start) {
     const li = el('li'); const b = el('button'); b.type = 'button';
     const ic = placeIcon(p, start && recentNames.has(p.name) && p.kind !== 'Saved');
     const w = el('span', 'hit-words'); w.append(el('b', '', p.name)); const sub = [p.kind === 'Saved' ? p.detail || 'Saved' : p.kind, p.kind === 'Saved' ? '' : p.detail].filter(Boolean).join(' · '); if (sub && p.kind !== 'Me') w.append(el('small', '', sub));
-    b.append(ic, w); b.onclick = () => pick(p); li.append(b); u.append(li);
+    b.append(ic, w); b.onclick = () => pick(p); li.append(b); if (start && p.kind !== 'Saved' && recentNames.has(p.name)) li.dataset.recent = 1; u.append(li);
   }
+  if (start && recent.get().length) { const li = el('li'); const b = el('button', 'hits-clear', 'Clear recent searches'); b.type = 'button'; b.onclick = () => { localStorage.removeItem('maps.recent'); quick(); toast('Recent searches cleared'); li.remove(); for (const x of [...u.children]) if (x.dataset.recent) x.remove(); }; li.append(b); u.append(li); }
   if (!list.length && !start) u.append(el('li', 'hint', "Nothing found. Try a house number and street, a postcode, or long-press the map."));
 }
 let typing; let searchN = 0; let searching = false; let enterWaits = false;
@@ -789,7 +795,7 @@ const STYLE = { usual: 'Usual', quiet: 'Quieter', new: 'New streets', parks: 'Sc
 const LEANS = ['quiet', 'new', 'parks'];     // these take a longer way for it, up to the minutes on the slider
 function showStyle() {
   $('style-name').textContent = STYLE[SET.goal] || 'Usual'; showBudget();
-  for (const x of $('goals').children) { const on = x.dataset.goal === SET.goal; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }
+  for (const x of $('goals').querySelectorAll('[data-goal]')) { const on = x.dataset.goal === SET.goal; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); }
 }
 function styleMenu(open) {
   const m = $('goals'); const b = $('style'); m.hidden = !open; b.setAttribute('aria-expanded', open);
@@ -802,9 +808,10 @@ function styleMenu(open) {
 $('style').onclick = (e) => { e.stopPropagation(); styleMenu($('goals').hidden); };
 document.addEventListener('pointerdown', (e) => { if (!$('goals').hidden && !$('goals').contains(e.target) && !$('style').contains(e.target)) styleMenu(false); }, true);
 $('sheet').addEventListener('scroll', () => styleMenu(false));
-for (const b of $('goals').children) b.onclick = () => {
+$('goals').querySelector('.style-more').addEventListener('click', () => styleMenu(false));
+for (const b of $('goals').querySelectorAll('[data-goal]')) b.onclick = () => {
   styleMenu(false); if (b.dataset.goal === SET.goal) return;
-  SET.goal = b.dataset.goal; save(); showStyle(); log('tap', { b: 'goal', goal: SET.goal }); if (SET.goal === 'new' && !SET.streets) $('layers').click(); plan();
+  SET.goal = b.dataset.goal; save(); showStyle(); log('tap', { b: 'goal', goal: SET.goal }); if (SET.goal === 'new' && !SET.streets) flipStreets(); plan();
 };
 /* quieter, new streets and scenic: how much longer the trip can be, as a slider in minutes, and what that time bought */
 const MINS = [2, 5, 10, 15, 20, 30, 45, 60];
@@ -1036,7 +1043,7 @@ let camAt = 0;
 function camera(p, now_) {
   const now = Date.now(); if (lite() && !now_ && now - camAt < 4000) return; camAt = now;
   const brg = p.snap || (p.spd > 1.8 && Number.isFinite(p.brg)) ? p.brg : S.heading !== null ? S.heading : map.getBearing();
-  map.easeTo({ center: [p.lo, p.la], bearing: brg, pitch: SET.d3 && !lite() ? 55 : 0, zoom: ((p.spd || 0) > 7 ? 16.4 : 17) - (S.pip ? 0.8 : 0) - (S.nav && (() => { const t = nextStep(); const g = t.m - S.nav.m; return t.kind !== 'arrive' && g < 150 && g > 10; })() ? 0.6 : 0), duration: SET.lite ? 0 : 900, offset: [0, innerHeight * (S.pip ? 0.12 : 0.18)] });
+  map.easeTo({ center: [p.lo, p.la], bearing: brg, pitch: SET.d3 && !lite() ? 55 : 0, zoom: ((p.spd || 0) > 7 ? 16.4 : 17) - (S.pip ? 0.8 : 0) - (S.nav && (() => { const t = nextStep(); const g = t.m - S.nav.m; return t.kind !== 'arrive' && g < 150 && g > 10; })() ? 0.6 : 0), duration: lite() ? 0 : 900, offset: [0, innerHeight * (S.pip ? 0.12 : 0.18)] });
 }
 $('recentre').onclick = () => { const n = S.nav; n.follow = true; $('recentre').hidden = true; if (n.pos && n.pos.on && S.me) camera({ ...S.me, lo: n.pos.ll[0], la: n.pos.ll[1], brg: n.pos.brg, snap: true }); else if (S.me) camera(S.me); };
 async function reroute(p) {
@@ -1071,7 +1078,7 @@ let navTick = 0;
 function navFill() {
   const n = S.nav; if (!n) return; const loop = !!(S.plan && S.plan.body && S.plan.body.loop);
   $('nm-theme').querySelector('span').textContent = dark ? 'Day' : 'Night'; $('nm-theme').classList.toggle('day', dark);
-  $('nm-lite').classList.toggle('on', lite()); $('nm-lite').querySelector('span').textContent = SAVER.on && !SET.lite && lite() ? 'Lite (saver)' : 'Lite'; $('nm-theme').disabled = lite();
+  $('nm-lite').classList.toggle('on', lite()); $('nm-lite').querySelector('span').textContent = 'Lite';
   $('nm-fast').classList.toggle('on', /fastest/i.test(n.o.name)); $('nm-best').classList.toggle('on', /^best/i.test(n.o.name));
   for (const id of ['nm-fast', 'nm-best']) $(id).disabled = loop;
   $('nm-skip').hidden = !navStopsAhead().length;
@@ -1102,12 +1109,12 @@ function navSoFar() {
   new ResizeObserver(() => { if (S.nav && !navOpen()) navPut(navShut()); }).observe($('navsheet'));
 })();
 map.on('click', () => { if (navOpen()) navMore(false); });
-$('nm-theme').onclick = () => { SET.theme = dark ? 'light' : 'dark'; save(); log('setting', { theme: SET.theme, from: 'nav' }); restyle(); navFill(); };
+$('nm-theme').onclick = () => { pickTheme(dark ? 'light' : 'dark'); navFill(); };
 $('nm-lite').onclick = () => {
-  if (lite()) { SET.lite = false; if (SAVER.on) SAVER.skip = true; } else { SET.lite = true; SAVER.skip = false; }
-  save(); log('setting', { lite: SET.lite, saver: SAVER.on, from: 'nav' }); liteNow(); navFill(); toast(lite() ? 'Lite mode on' : SAVER.on ? 'Lite mode off until battery saver goes off' : 'Lite mode off');
+  if (lite()) liteOff(); else if (SAVER.on && SET.saver) saverSkip(false); else { SET.lite = true; save(); }
+  log('setting', { lite: SET.lite, saver: SAVER.on, from: 'nav' }); liteNow(); navFill(); toast(lite() ? 'Lite mode on' : SAVER.on ? 'Lite mode off until battery saver goes off' : 'Lite mode off');
 };
-$('nm-set').onclick = () => { log('tap', { b: 'settings', from: 'nav' }); navMore(false); $('gear').onclick(); };
+$('nm-set').onclick = () => { log('tap', { b: 'settings', from: 'nav' }); openOpt('nav'); };
 // the stops still ahead, and where each is along the route now
 function navStopsAhead() { const n = S.nav; if (!n) return []; return (n.left || []).map((x, i) => ({ p: x, m: (n.o.stops || [])[i] ? n.o.stops[i].m : Infinity })).filter((x) => x.m > n.m + 25); }
 $('nm-fast').onclick = () => { log('tap', { b: 'quickest from here' }); navMore(false); navReplan(navStopsAhead().map((x) => x.p), 'fast', 'Finding the quickest way'); };
@@ -1478,8 +1485,6 @@ $('pe-del').onclick = () => {
 $('pe-go').onclick = () => { const { p } = editing; closeEdit(); for (const id of ['places', 'you']) $(id).hidden = true; S.from = null; S.stops = []; S.to = p; plan(); };
 
 /* ---------- settings ---------- */
-$('gear').onclick = () => { $('settings').hidden = false; for (const b of $('theme').children) b.classList.toggle('on', b.dataset.t === SET.theme); for (const k of ['lite', 'voice', 'buzz', 'oneway', 'd3', 'streets', 'float']) $(k).checked = SET[k]; showPerms(); showSegs(); showData(); showUpdSet();
-  showPals(); $('recent-text').textContent = `${recent.get().length} kept on this phone`; log('open', { panel: 'settings' }); };
 // the Colours picker: a circle of each theme's background and main colour
 function showPals() {
   const now = palette(); $('pal-text').textContent = now === 'system' ? "From your phone's wallpaper and style" : '';
@@ -1492,7 +1497,6 @@ function showPals() {
 const SEGS = { hills: 'hills', night: 'night' };
 function showSegs() { for (const k of Object.keys(SEGS)) for (const b of $(k).children) b.classList.toggle('on', String(SET[k]) === b.dataset.v); }
 for (const k of Object.keys(SEGS)) for (const b of $(k).children) b.onclick = () => { SET[k] = k === 'extra' ? Number(b.dataset.v) : b.dataset.v; save(); showSegs(); log('setting', { [k]: SET[k] }); if (S.to && !$('sheet').hidden) plan(); };
-$('recent-clear').onclick = () => { localStorage.removeItem('maps.recent'); $('recent-text').textContent = 'None'; quick(); toast('Recent searches cleared'); };
 /* the map data: tiles, routing and search for the region, downloaded by the app from the project's releases (see
    Data.java) and served to the page under /data/. Planning and search run in a worker (offline.js). */
 const OFF = { w: null, n: 0, wait: {}, loaded: {}, loading: {}, beenAt: 0 };
@@ -1575,7 +1579,7 @@ const dateOf = (stamp) => { const m = /^(\d{4})(\d{2})(\d{2})/.exec(stamp || '')
 function dataNow() { try { return JSON.parse(N.data()); } catch { return { have: false }; } }
 function showData() {
   const d = dataNow(); const t = $('data-text'); const b = $('data-get');
-  if (d.busy) { t.textContent = d.size ? `Downloading… ${Math.round((100 * d.got) / Math.max(1, d.size))}% of ${mb(d.size)}` : 'Checking…'; b.textContent = 'Stop'; setTimeout(() => { if (!$('settings').hidden) showData(); }, 800); }
+  if (d.busy) { t.textContent = d.size ? `Downloading… ${Math.round((100 * d.got) / Math.max(1, d.size))}% of ${mb(d.size)}` : 'Checking…'; b.textContent = 'Stop'; setTimeout(() => { if (optNow === 'data') showData(); }, 800); }
   else if (d.ready) { t.textContent = `Newer map data is downloaded. It goes on next time maps opens.`; b.textContent = 'Use it now'; }
   else if (d.have) { t.textContent = `${REGION.name}, made ${dateOf(d.stamp)}. ${mb(d.bytes)} on the phone.${d.newer ? ` A newer version is out${d.newerBytes ? ` (${mb(d.newerBytes)} to get)` : ''}.` : ''}${d.error ? ` Last check: ${d.error}` : ''}`; b.textContent = d.newer ? 'Update' : 'Check'; }
   else { t.textContent = `${REGION.name}: the map, routing and search, about ${d.size ? mb(d.size) : 'a few hundred MB'}.${d.error ? ` Last try: ${d.error}` : ''}`; b.textContent = 'Download'; }
@@ -1603,7 +1607,7 @@ function showHelp() { $('help').hidden = false; }
 function closeHelp() { $('help').hidden = true; localStorage.setItem(HELPKEY, '1'); log('basics', { seen: true }); }
 function firstHelp() { if (DATA.have && !localStorage.getItem(HELPKEY) && !S.to && !S.ride && !S.nav && !S.viewing && $('find').hidden) showHelp(); }
 $('help-ok').onclick = closeHelp;
-$('help-open').onclick = () => { $('settings').hidden = true; $('you').hidden = true; showHelp(); };
+$('help-open').onclick = () => { closeOpt(); $('settings').hidden = true; $('you').hidden = true; showHelp(); };
 /* updates: the app updates itself from the project's releases when you leave it (never during a ride). It needs a one-off permission first. */
 function upd() { try { return N.updates ? JSON.parse(N.updates()) : null; } catch { return null; } }
 async function showUpdate() {
@@ -1629,26 +1633,29 @@ function showUpdSet() {
   b.textContent = 'Check'; b.onclick = () => { t.textContent = 'Checking…'; N.update(false); setTimeout(showUpdSet, 2000); };
 }
 $('set-back').onclick = () => { $('settings').hidden = true; };
-for (const b of $('theme').children) b.onclick = () => { SET.theme = b.dataset.t; save(); for (const x of $('theme').children) x.classList.toggle('on', x === b); restyle(); };
-for (const k of ['lite', 'voice', 'buzz', 'oneway', 'd3', 'streets', 'float']) $(k).onchange = () => {
+// picking day is asking for a light map, so lite mode's black one goes, whoever turned it on
+function pickTheme(t) { SET.theme = t; save(); log('setting', { theme: t }); if (t === 'light' && lite()) { liteOff(); liteNow(); toast('Lite mode off'); } else restyle(); }
+for (const b of $('theme').children) b.onclick = () => { pickTheme(b.dataset.t); fillOpts(); };
+for (const k of ['voice', 'buzz', 'oneway', 'd3', 'streets', 'float']) $(k).onchange = () => {
   SET[k] = $(k).checked; save(); log('setting', { [k]: SET[k] });
   if (k === 'float' && S.nav) phoneGuide(true);
-  if (k === 'lite') { if (!SET.lite && SAVER.on) SAVER.skip = true; liteNow(); }
   if (k === 'streets') { $('layers').classList.toggle('on', SET.streets); streetsVis(); loadStreets(); }
   if (k === 'oneway' && S.to && !$('sheet').hidden) plan();
 };
 function showPerms() {
   let p = {}; try { p = JSON.parse(N.perms()); } catch { /* */ }
   const miss = [!p.location && 'location', !p.notify && 'notifications', !p.battery && 'battery (recording may stop)'].filter(Boolean);
-  $('perm-text').textContent = miss.length ? `Needs: ${miss.join(', ')}` : 'All set'; $('perm').textContent = miss.length ? 'Fix' : 'OK';
+  $('perm-card').hidden = !miss.length; $('perm-text').textContent = `Needs: ${miss.join(', ')}`; $('perm').textContent = 'Fix';
   $('perm').onclick = () => { if (!p.location || !p.notify) N.ask(); else if (!p.battery) N.battery(); };
 }
 $('send-log').onclick = () => { log('tap', { b: 'share log' }); N.shareLog(); };
 
 /* ---------- small things ---------- */
 let toastT;
-function toast(t, ms = 2600) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, ms); }
+// with `what`, a button on it that does `f`
+function toast(t, ms = 2600, what, f) { const e = $('toast'); e.textContent = t; if (what) { const b = el('button', '', what); b.type = 'button'; b.onclick = () => { e.hidden = true; log('tap', { b: 'toast', what }); f(); }; e.append(b); } e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, ms); }
 app.back = () => {
+  if (!$('opt').hidden) { closeOpt(); return true; }
   if (!$('place-edit').hidden) { closeEdit(); return true; }
   if (!$('places').hidden) { $('places').hidden = true; return true; }
   if (!$('help').hidden) { closeHelp(); return true; }
@@ -1680,7 +1687,7 @@ async function boot() {
   const was = localStorage.getItem('maps.ver'); if (info.version) { if (was && was !== info.version) toast(`Updated to ${info.version}`, 5000); localStorage.setItem('maps.ver', info.version); }
   showUpdate();
   const p = JSON.parse(N.perms()); if (!p.location) setTimeout(() => N.ask(), 600);
-  checkRide(); setTimeout(firstHelp, 1000);
+  checkRide(); saverTold(); setTimeout(firstHelp, 1000);
 }
 map.on('load', () => { boot(); loadStreets(); showBays(); });
 
@@ -1689,7 +1696,7 @@ function browserPhone() {
   const rides = {}; let cur = null; let started = 0;
   const shim = {
     info: () => JSON.stringify({ version: '', recording: !!cur, ride: cur, metres: 0, started }),
-    perms: () => JSON.stringify({ location: true, notify: true, battery: true }), ask() {}, battery() {}, listen() {}, lite() {}, say(t) { console.info('say:', t); }, buzz() {}, awake() {}, dim() {}, bright(l) { console.info('bright:', l); }, saver: () => false, bars() {},
+    perms: () => JSON.stringify({ location: true, notify: true, battery: true }), ask() {}, battery() {}, listen() {}, lite() {}, say(t) { console.info('say:', t); }, buzz() {}, awake() {}, dim() {}, bright(l) { console.info('bright:', l); }, saver: () => localStorage.getItem('dev.saver') === '1', bars() {},
     log() {}, send(k, n) { console.info('send', k, n); }, shareLog() { console.info('share log'); }, reload() { location.reload(); }, open(u) { window.open(u); },
     // the data is whatever the dev server has in out/data (tools/serve.py)
     data: () => JSON.stringify(window.DEVDATA || { have: false }), dataGet() {}, dataStop() {}, dataCheck() {},
