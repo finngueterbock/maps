@@ -7,12 +7,12 @@ Android app for cycling and walking routes. Routing, search and the map all run 
 I built it because I wanted routes that match how I ride: quiet streets, decent bike lanes, lit roads at night. It's a personal project and the defaults are my taste, but the weights are all in one file and it can be built for other cities.
 
 <p>
-<img src="docs/screenshots/plan.webp" width="240" alt="Route options">
-<img src="docs/screenshots/guide.webp" width="240" alt="Navigation">
-<img src="docs/screenshots/pane.webp" width="240" alt="Trip options while navigating">
-<img src="docs/screenshots/you.webp" width="240" alt="Rides and stats">
-<img src="docs/screenshots/dark.webp" width="240" alt="Navigation, dark">
-<img src="docs/screenshots/saver.webp" width="240" alt="Navigation, battery saver mode">
+<img src="docs/screenshots/plan.webp" width="15%" alt="Route options">
+<img src="docs/screenshots/guide.webp" width="15%" alt="Navigation">
+<img src="docs/screenshots/pane.webp" width="15%" alt="Trip options while navigating">
+<img src="docs/screenshots/you.webp" width="15%" alt="Rides and stats">
+<img src="docs/screenshots/dark.webp" width="15%" alt="Navigation, dark">
+<img src="docs/screenshots/saver.webp" width="15%" alt="Navigation, battery saver mode">
 </p>
 
 ## Features
