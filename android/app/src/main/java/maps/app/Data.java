@@ -59,6 +59,27 @@ final class Data {
         if (!s.isEmpty() && about(c, s) != null) return s;
         JSONObject first = cities(c).optJSONObject(0); return first == null ? "none" : first.optString("slug");
     }
+    /** Builds before there were several cities kept the one they had straight in files/data: move it to a folder of its own,
+     *  so it isn't downloaded again, and stay on that city. data.json goes last, so a move cut short carries on next time. */
+    static void settle(Context c) {
+        File from = new File(c.getFilesDir(), "data"), list = new File(from, "data.json");
+        if (!list.exists()) return;
+        JSONObject r = read(new File(from, "region.json")); String city = r == null ? "" : r.optString("slug");
+        if (about(c, city) == null) return;     // not a city this build has: left as it is
+        try {
+            File to = dir(c, city); boolean here = have(c, city); to.mkdirs();
+            if (!here) try (FileOutputStream o = new FileOutputStream(new File(to, "region.json"))) { o.write(Files.readAllBytes(new File(from, "region.json").toPath())); }
+            for (File f : from.listFiles()) {
+                if (!f.isFile() || f.equals(list) || f.getName().equals("region.json")) continue;
+                if (here) f.delete(); else if (!f.renameTo(new File(to, f.getName()))) throw new IOException("couldn't move " + f.getName());
+            }
+            if (prefs(c).getString("city", "").isEmpty()) prefs(c).edit().putString("city", city).commit();
+            if (here) list.delete(); else if (!list.renameTo(new File(to, "data.json"))) throw new IOException("couldn't move data.json");
+            new File(from, "region.json").delete();
+            File[] part = new File(c.getFilesDir(), "data-next").listFiles(); if (part != null) for (File f : part) if (f.isFile()) f.delete();     // a download that hadn't finished
+            Store.log(c, "data", "moved to its own folder", Store.obj("city", city));
+        } catch (Exception e) { Store.log(c, "data", "move failed", Store.err(e)); }
+    }
     /** Whether the page picks the city by where you are. */
     static boolean auto(Context c) { return prefs(c).getBoolean("auto", true); }
     static void pick(Context c, String city, boolean auto) {

@@ -116,6 +116,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         Store.log(this, "app", "open", Store.obj("version", BuildConfig.VERSION_NAME));
         Store.tidy(this);
         recover();
+        Data.settle(this);
         Data.apply(this, Data.city(this));     // newer map data fetched last time goes into use now, before the page opens
         Data.checkSoon(this);
         shortcuts();

@@ -1599,7 +1599,7 @@ function setCity(slug, auto) {
 // Auto, as you move: only when nothing's going on that opening the page again would lose (a trip, a ride, a search, a download)
 function autoCity() {
   const c = cityAt(S.me); if (!c || c.slug === REGION.slug || changing || (S.me.acc || 0) > 5000) return;
-  if (S.nav || S.ride || S.to || S.viewing || S.saving || S.choose || dataNow().busy || ['find', 'done', 'settings', 'you', 'places', 'place-edit', 'rides', 'pin'].some((id) => !$(id).hidden)) return;
+  if (S.nav || S.ride || S.to || S.viewing || S.saving || S.choose || dataNow().busy || ['find', 'done', 'settings', 'you', 'places', 'place-edit', 'rides', 'pin', 'opt', 'again'].some((id) => !$(id).hidden)) return;
   try { if (JSON.parse(N.info()).recording) return; } catch { /* */ }     // a ride the page hasn't picked up yet
   setCity(c.slug, true);
 }

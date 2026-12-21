@@ -290,6 +290,7 @@ with sync_playwright() as p:
         check('its search and streets load', c.E("Promise.all([offLoad('route'), offLoad('places')]).then(r => r.every(Boolean))"))
         c.loc(*one['centre'][::-1]); c.w(1500); check('by hand: stays put when you are somewhere else', c.E('REGION.slug') == two['slug'])
         c.g.goto(f"{URL}/?at={one['centre'][1]},{one['centre'][0]}"); become(two['slug'])     # opened again, still in the other city
+        c.E("history.replaceState(null, '', '/')")     # the place in the address would put you back there after each change of city
         mid = c.E('map.getCenter().toArray()'); check('by hand: the map opens on the city, not its edge nearest you', all(abs(x - y) < 0.001 for x, y in zip(mid, two['centre'])), mid)
         c.E("$('gear').click(); openOpt('data')"); c.w(300); c.g.click('#city button:has-text("Auto")'); become(one['slug'])
         check('back to Auto: the city you are in', c.E('CITYAUTO') is True)
