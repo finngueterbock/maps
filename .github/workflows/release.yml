@@ -5,6 +5,9 @@
 name: Release
 
 on:
+  # or push a tag such as release-1, which also works from a branch: builds everything fresh
+  push:
+    tags: ['release-*']
   workflow_dispatch:
     inputs:
       data:
