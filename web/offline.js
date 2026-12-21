@@ -124,7 +124,7 @@ function steps(p) {
     if (!mod && onto === cur) continue;
     if (!mod && (onto.startsWith('the ') || cur.startsWith('the '))) { cur = onto; continue; }
     if (mod === 'uturn' && out.length > 1 && m0 - out[out.length - 1].m < 45) continue;
-    const ll = pos((m0 + m1) / 2); out.push({ m: Math.round((m0 + m1) / 2), ll: [+ll[0].toFixed(6), +ll[1].toFixed(6)], kind: mod ? 'turn' : 'continue', mod, onto, same: onto === cur }); cur = onto;
+    const ll = pos((m0 + m1) / 2); out.push({ m: Math.round((m0 + m1) / 2), ll: [+ll[0].toFixed(6), +ll[1].toFixed(6)], kind: mod ? 'turn' : 'continue', mod, a: Math.round(a), onto, same: onto === cur }); cur = onto;
   }
   out.push({ m: Math.round(total), ll: line[line.length - 1], kind: 'arrive', mod: '', onto: '' });
   for (const s of out) { s.text = words(s.kind, s.mod, s.onto, s.same); delete s.same; }

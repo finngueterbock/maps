@@ -25,7 +25,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.Locale;
 
-/** Records a ride or walk with the screen off: a point a second (every few seconds in Lite mode), written straight to a file. */
+/** Records a ride or walk with the screen off: a point a second (every few seconds in battery saver mode), written straight to a file. */
 public class RideService extends Service {
     interface Tick { void tick(JSONObject p); }
     static volatile Tick listener;
@@ -108,7 +108,7 @@ public class RideService extends Service {
         PendingIntent po = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, RideService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         long mins = (System.currentTimeMillis() - startedAt) / 60000;
-        String text = String.format(Locale.UK, "%.1f km · %d min%s", metres / 1000, mins, lite ? " · Lite" : "");
+        String text = String.format(Locale.UK, "%.1f km · %d min%s", metres / 1000, mins, lite ? " · Battery saver" : "");
         return new Notification.Builder(this, "ride").setSmallIcon(R.drawable.icon_fg).setContentTitle("maps is recording").setContentText(text)
             .setOngoing(true).setContentIntent(po).setColor(0xff6a43ff)
             .addAction(new Notification.Action.Builder(null, "Stop", stop).build()).build();
@@ -125,11 +125,11 @@ public class RideService extends Service {
         Intent open = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent po = PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, RideService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
-        String mod = g.optString("mod"), dist = g.optString("dist");
+        int bend = g.optInt("a"); String dist = g.optString("dist");
         boolean arrive = g.optBoolean("arrive");
         Notification.Builder b = new Notification.Builder(this, "guide")
-            .setSmallIcon(Icon.createWithBitmap(arrow(mod, arrive, 0xffffffff, 96)))
-            .setLargeIcon(Icon.createWithBitmap(arrow(mod, arrive, 0xff6a43ff, 192)))
+            .setSmallIcon(Icon.createWithBitmap(arrow(bend, arrive, 0xffffffff, 96)))
+            .setLargeIcon(Icon.createWithBitmap(arrow(bend, arrive, 0xff6a43ff, 192)))
             .setContentTitle(dist).setContentText(g.optString("text")).setSubText(g.optString("sub"))
             .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(po).setColor(0xff6a43ff)
             .setCategory(Notification.CATEGORY_NAVIGATION).setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -145,20 +145,28 @@ public class RideService extends Service {
         return b.build();
     }
 
-    /** The turn arrow, as the page draws it: straight up, turned for the kind of turn; a ring for the end. */
-    private static Bitmap arrow(String mod, boolean arrive, int colour, int size) {
+    /** The turn arrow, as the page draws it (web/turns.js: change both together): one line, up and round by `bend` degrees, right
+     *  is positive; a pin's ring for a stop or the end. */
+    private static Bitmap arrow(int bend, boolean arrive, int colour, int size) {
         Bitmap bm = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bm); Paint p = new Paint(Paint.ANTI_ALIAS_FLAG); p.setColor(colour);
         c.scale(size / 48f, size / 48f);
         if (arrive) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(6); c.drawCircle(24, 24, 13, p); p.setStyle(Paint.Style.FILL); c.drawCircle(24, 24, 5, p); return bm; }
-        int r;
-        switch (mod) {
-            case "left": r = -90; break; case "right": r = 90; break; case "slight left": r = -45; break; case "slight right": r = 45; break;
-            case "sharp left": r = -135; break; case "sharp right": r = 135; break; case "uturn": r = 180; break; default: r = 0;
+        double a = Math.toRadians(Math.abs(bend)), k = bend < 0 ? -1 : 1, dx = 0, dy = -1, ex = 0, ey = -28;
+        Path line = new Path(); line.moveTo(0, 0);
+        if (bend != 0) {
+            double r = Math.max(8, Math.min(24, 11 / Math.tan(a / 2))), y = a > 3 ? -18 : -12, out = a > 3 ? 7 : 5;
+            for (int i = 0; i <= 14; i++) { double t = a * i / 14; ex = k * r * (1 - Math.cos(t)); ey = y - r * Math.sin(t); line.lineTo((float) ex, (float) ey); }
+            dx = k * Math.sin(a); dy = -Math.cos(a); ex += dx * out; ey += dy * out;
         }
-        c.rotate(r, 24, 24);
-        Path a = new Path(); a.moveTo(24, 6); a.lineTo(10, 21); a.lineTo(19, 21); a.lineTo(19, 42); a.lineTo(29, 42); a.lineTo(29, 21); a.lineTo(38, 21); a.close();
-        c.drawPath(a, p);
+        line.lineTo((float) ex, (float) ey);
+        Path head = new Path(); head.moveTo((float) (ex - dy * 9), (float) (ey + dx * 9)); head.lineTo((float) (ex + dx * 11), (float) (ey + dy * 11)); head.lineTo((float) (ex + dy * 9), (float) (ey - dx * 9)); head.close();
+        android.graphics.RectF b = new android.graphics.RectF(), h = new android.graphics.RectF(); line.computeBounds(b, true); head.computeBounds(h, true); b.union(h);
+        float z = Math.min(1.25f, 41 / Math.max(b.width(), b.height()));
+        c.translate(24, 24); c.scale(z, z); c.translate(-b.centerX(), -b.centerY());
+        p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(7); c.drawPath(line, p);
+        p.setStyle(Paint.Style.FILL_AND_STROKE); p.setStrokeWidth(3 / z); c.drawPath(head, p);
         return bm;
     }
 

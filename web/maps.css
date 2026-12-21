@@ -170,13 +170,15 @@ textarea:focus { border-color: var(--accent); }
 #hud > * { pointer-events: auto; }
 .turn { position: absolute; left: 10px; right: 10px; top: calc(var(--top) + 10px); border-radius: 26px; padding: 14px 18px; display: flex; gap: 16px; align-items: center; animation: drop .4s var(--ease); }
 @keyframes drop { from { transform: translateY(-120%); } }
-.turn svg { width: 68px; height: 68px; flex: none; fill: var(--accent); stroke: none; filter: drop-shadow(0 0 10px var(--accent)); transition: transform .35s var(--ease); }
+.turn svg { width: 76px; height: 76px; flex: none; color: var(--accent); fill: none; stroke: currentColor; } .turn .hd { fill: currentColor; }
+.turn .then { display: flex; align-items: center; gap: 6px; min-width: 0; } .turn .then svg { width: 24px; height: 24px; color: inherit; } .turn .then span { font: inherit; }
 .turn-words { display: flex; flex-direction: column; min-width: 0; }
 .turn-words b { font: 800 44px/1.05 var(--display); letter-spacing: -.02em; }
 .turn-words span { font-weight: 650; font-size: 21px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .turn-words small { color: var(--muted); font-size: 13px; }
 .turn.soon { background: var(--go); border-color: transparent; color: var(--on-go); }
-.turn.soon svg { fill: var(--on-go); filter: none; }
+.turn.soon svg { color: var(--on-go); }
+body.lite .turn.soon, body.lite .turn.soon svg { color: var(--accent); } body.lite .turn.soon { background: #000; border: 2px solid var(--accent); }     /* a turn close by, still on black */
 .turn.soon small { color: inherit; opacity: .85; }
 #recentre { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--bottom) + 96px); }
 body.lite .glass { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--solid); }
@@ -288,7 +290,7 @@ body.navigating .maplibregl-ctrl-top-right { display: none; }
 body.pip .dock, body.pip #side, body.pip #navclip, body.pip #speed, body.pip #recentre, body.pip #rec, body.pip #update, body.pip #toast, body.pip .sheet,
 body.pip .maplibregl-control-container, body.pip #choosing { display: none !important; }
 body.pip .turn { left: 6px; right: 6px; top: 6px; padding: 8px 10px; gap: 8px; border-radius: 18px; animation: none; }
-body.pip .turn svg { width: 30px; height: 30px; filter: none; }
+body.pip .turn svg { width: 34px; height: 34px; }
 body.pip .turn-words b { font-size: 20px; }
 body.pip .turn-words span { font-size: 12px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 body.pip .turn-words small { display: none; }
@@ -421,24 +423,21 @@ body.navigating .me i, body.navigating .me .cone, body.navigating .me::before { 
 .nav-grip { position: absolute; left: 50%; top: 6px; width: 38px; height: 4px; margin-left: -19px; border-radius: 4px; background: var(--muted); opacity: .5; }
 .navmore { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 16px 16px; overscroll-behavior: contain; }
 .nm-trip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
-.nm-trip div { background: var(--solid); border: 1px solid var(--line); border-radius: 18px; padding: 10px 12px; }
+.nm-trip div { text-align: center; padding: 2px 0 6px; }
 .nm-trip b { display: block; font: 800 20px var(--display); letter-spacing: -.03em; }
 .nm-trip small { font: 500 10px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
-.nm-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.nm-row.two { grid-template-columns: 1fr 1fr; }
-.nm-row.two .pill { padding: 12px 6px; font-size: 14px; }
-.nm-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 18px; background: var(--solid); border: 1px solid var(--line); font-size: 13px; font-weight: 650; }
+.nm-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }
+.nm-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 2px 12px; border-radius: 20px; background: var(--solid); border: 1px solid var(--line); font-size: 13.5px; line-height: 1.15; font-weight: 650; }
 .nm-btn .ic { width: 26px; height: 26px; }
-.nm-btn.on { border-color: var(--accent); color: var(--accent); box-shadow: var(--glow); }
-.nm-btn .bolt { opacity: 0; } .nm-btn.on .bolt { opacity: 1; }
+.nm-btn.on { border-color: var(--accent); color: var(--accent); }
+.sw .nm-btn { color: var(--muted); } .sw .nm-btn.on { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }     /* a switch that's on is filled in */
+body.lite .sw .nm-btn.on { background: #000; border-color: var(--accent); color: var(--accent); }
 .nm-btn:disabled { opacity: .35; }
-.nm-sec { margin: 14px 2px 8px; font: 600 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 .navmore .wide { width: 100%; margin-top: 8px; padding: 12px; font-size: 14px; }
-.navmore .pill.on { border-color: var(--accent); color: var(--accent); box-shadow: var(--glow); }
-.navmore .end { margin-top: 14px; background: #ff4d6d; color: #fff; border: none; font-weight: 700; }
+.navmore .end { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; margin-top: 16px; font-size: 16px; background: #d32f50; color: #fff; border: none; font-weight: 700; }
 /* the floating window (picture in picture): tiny, so just the next turn and the map. After the guiding rules above, so it wins */
 body.pip.navigating .turn { left: 6px; right: 6px; top: 6px; padding: 7px 9px; gap: 8px; border-radius: 16px; }
-body.pip .turn svg { width: 28px; height: 28px; }
+body.pip .turn svg { width: 34px; height: 34px; }
 body.pip .turn-words b { font-size: 19px; }
 body.pip .turn-words span { font-size: 12px; }
 body.pip .nav-arrow { width: 28px; height: 28px; margin: -14px; }

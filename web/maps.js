@@ -270,7 +270,7 @@ function roadArrow(a) {
   const n = 160; const c = document.createElement('canvas'); c.width = n; c.height = n; const x = c.getContext('2d'); const m = n / 2;
   const t = (a * Math.PI) / 180; const L = 50; const H = 15; const end = [m + Math.sin(t) * (L - 4), m - Math.cos(t) * (L - 4)]; const tip = [m + Math.sin(t) * (L + 14), m - Math.cos(t) * (L + 14)];
   const side = (k) => [end[0] + Math.cos(t) * H * k, end[1] + Math.sin(t) * H * k];
-  const path = () => { x.beginPath(); x.moveTo(m, m + L); x.lineTo(m, m); x.lineTo(end[0], end[1]); };
+  const path = () => { x.beginPath(); x.moveTo(m, m + L); x.arcTo(m, m, end[0], end[1], Math.abs(a) > 100 ? 7 : 20); x.lineTo(end[0], end[1]); };     // round the corner, not a point
   const head = () => { const l = side(-1); const r = side(1); x.beginPath(); x.moveTo(l[0], l[1]); x.lineTo(tip[0], tip[1]); x.lineTo(r[0], r[1]); x.closePath(); };
   x.lineCap = 'butt'; x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = MAPC.arrow;
   path(); x.lineWidth = 17; x.stroke(); head(); x.lineWidth = 6; x.stroke(); x.fill();
@@ -984,12 +984,12 @@ function showStep() {
   $('turn-dist').textContent = s.kind === 'arrive' && togo < 30 ? 'Here' : fmtKm(togo).replace(' ', ' ');
   $('turn-name').textContent = s.kind === 'arrive' ? (S.to ? S.to.name : 'Arrive') : s.onto;
   $('turn-then').textContent = s.then || (s.kind === 'turn' ? s.text.split(' onto')[0] : '');
-  $('arrow').style.transform = `rotate(${s.kind === 'arrive' ? 0 : ROT[s.mod] || 0}deg)`;
+  drawBend($('arrow'), s); $('arrow2').toggleAttribute('hidden', !s.then); if (s.then) drawBend($('arrow2'), n.o.steps[n.o.steps.indexOf(s) + 1] || s);
   $('turn').classList.toggle('soon', togo < 60 && s.kind !== 'arrive');
   const so = (Date.now() - n.started) / 1000; const plannedSoFar = n.o.secs * (n.m / n.o.metres);
   const pace = so > 180 && n.m > 400 && plannedSoFar > 60 ? Math.min(1.4, Math.max(0.75, so / plannedSoFar)) : 1;     // your pace so far against the plan
   const left = n.o.secs * Math.max(0, 1 - n.m / n.o.metres) * pace; const late = (Date.now() - n.started) / 1000 - n.o.secs * (n.m / n.o.metres);
-  $('nav-left').textContent = fmtMin(left); $('nav-eta').textContent = clock(Date.now() + left * 1000); $('nav-km').textContent = ((n.o.metres - n.m) / 1000).toFixed(1);
+  $('nav-left').textContent = fmtMin(left); $('nav-min').hidden = left >= 3600; $('nav-eta').textContent = clock(Date.now() + left * 1000); $('nav-km').textContent = ((n.o.metres - n.m) / 1000).toFixed(1);
   n.late = Math.round(late);
   guideNote(s, togo, left);
 }
@@ -1006,7 +1006,7 @@ function guideNote(s, togo, left) {
   const k = `${dist}|${text}|${sub}`; const now = Date.now();
   if (k === lastGuide || (lastGuide.split('|')[1] === text && now - guideAt < 2500)) return;     // a new turn at once, the distance every few seconds
   lastGuide = k; guideAt = now;
-  N.guide(JSON.stringify({ dist, text, sub, mod: arrive ? '' : s.mod || '', arrive, frac: Math.min(1, S.nav.m / S.nav.o.metres) }));
+  N.guide(JSON.stringify({ dist, text, sub, mod: arrive ? '' : s.mod || '', a: bendOf(s), arrive: arrive || s.kind === 'stop', frac: Math.min(1, S.nav.m / S.nav.o.metres) }));
 }
 function navStep(p) {
   const n = S.nav; const at = [p.lo, p.la];
@@ -1071,18 +1071,19 @@ function navPut(y, drag) { const sh = $('navsheet'); sh.classList.toggle('drag',
 const navOpen = () => navAt !== null && navAt < navShut() - 2;
 function navMore(on) {
   if (on === undefined) on = !navOpen(); if (on && !S.nav) return;
-  if (on) navFill();
+  if (on) { navTouch = Date.now(); navFill(); }
   navPut(on ? 0 : navShut()); if (on) log('open', { panel: 'nav options' });
 }
-let navTick = 0;
+let navTick = 0; let navTouch = 0;
+$('navsheet').addEventListener('pointerdown', () => { navTouch = Date.now(); }, true);
 function navFill() {
   const n = S.nav; if (!n) return; const loop = !!(S.plan && S.plan.body && S.plan.body.loop);
-  $('nm-theme').querySelector('span').textContent = dark ? 'Day' : 'Night'; $('nm-theme').classList.toggle('day', dark);
-  $('nm-lite').classList.toggle('on', lite()); $('nm-lite').querySelector('span').textContent = 'Lite';
+  for (const [id, on] of [['nm-theme', dark], ['nm-lite', lite()], ['nm-voice', SET.voice], ['nm-3d', SET.d3 && !lite()]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); }
+  $('nm-voice').querySelector('use').setAttribute('href', SET.voice ? '#i-voice' : '#i-mute');
   $('nm-fast').classList.toggle('on', /fastest/i.test(n.o.name)); $('nm-best').classList.toggle('on', /^best/i.test(n.o.name));
   for (const id of ['nm-fast', 'nm-best']) $(id).disabled = loop;
   $('nm-skip').hidden = !navStopsAhead().length;
-  navSoFar(); clearInterval(navTick); navTick = setInterval(() => { if (navOpen()) navSoFar(); else clearInterval(navTick); }, 1000);
+  navSoFar(); clearInterval(navTick); navTick = setInterval(() => { if (!navOpen()) { clearInterval(navTick); return; } navSoFar(); if (Date.now() - navTouch > 12000 && S.me && S.me.spd > 2) navMore(false); }, 1000);     // left open while riding: the map comes back by itself
 }
 // the trip so far: time riding, distance done (as the phone records it) and the average
 function navSoFar() {
@@ -1112,12 +1113,16 @@ map.on('click', () => { if (navOpen()) navMore(false); });
 $('nm-theme').onclick = () => { pickTheme(dark ? 'light' : 'dark'); navFill(); };
 $('nm-lite').onclick = () => {
   if (lite()) liteOff(); else if (SAVER.on && SET.saver) saverSkip(false); else { SET.lite = true; save(); }
-  log('setting', { lite: SET.lite, saver: SAVER.on, from: 'nav' }); liteNow(); navFill(); toast(lite() ? 'Lite mode on' : SAVER.on ? 'Lite mode off until battery saver goes off' : 'Lite mode off');
+  log('setting', { lite: SET.lite, saver: SAVER.on, from: 'nav' }); liteNow(); navFill(); toast(lite() ? 'Battery saver mode on' : 'Battery saver mode off');
 };
-$('nm-set').onclick = () => { log('tap', { b: 'settings', from: 'nav' }); openOpt('nav'); };
+$('nm-voice').onclick = () => { SET.voice = !SET.voice; save(); log('setting', { voice: SET.voice, from: 'nav' }); navFill(); if (SET.voice) say('Voice on'); };
+$('nm-3d').onclick = () => {
+  if (lite()) { toast('The map stays flat in battery saver mode'); return; }
+  SET.d3 = !SET.d3; save(); log('setting', { d3: SET.d3, from: 'nav' }); navFill(); if (S.me) camera(S.me, true);
+};
 // the stops still ahead, and where each is along the route now
 function navStopsAhead() { const n = S.nav; if (!n) return []; return (n.left || []).map((x, i) => ({ p: x, m: (n.o.stops || [])[i] ? n.o.stops[i].m : Infinity })).filter((x) => x.m > n.m + 25); }
-$('nm-fast').onclick = () => { log('tap', { b: 'quickest from here' }); navMore(false); navReplan(navStopsAhead().map((x) => x.p), 'fast', 'Finding the quickest way'); };
+$('nm-fast').onclick = () => { log('tap', { b: 'quickest from here' }); navMore(false); navReplan(navStopsAhead().map((x) => x.p), 'fast', 'Finding the fastest way'); };
 $('nm-best').onclick = () => { log('tap', { b: 'best from here' }); navMore(false); navReplan(navStopsAhead().map((x) => x.p), 'best', 'Finding the best way for you'); };
 $('nm-skip').onclick = () => { const a = navStopsAhead(); log('tap', { b: 'skip stop' }); navMore(false); navReplan(a.slice(1).map((x) => x.p), null, `Skipping ${a[0].p.name}`); };
 $('nm-bad').onclick = () => {
@@ -1134,7 +1139,7 @@ async function navReplan(left, want, words) {
     if (S.nav !== n) return;
     if (r.error || !r.options) { toast(r.error || "Couldn't plan that", 3500); return; }
     nameStops(r.options, left); n.left = left;
-    const pick = want === 'fast' ? r.options.find((x) => /fastest/i.test(x.name)) : want === 'best' ? r.options.find((x) => /^best/i.test(x.name)) : r.options.find((x) => x.name.startsWith(n.o.name.split(',')[0]));
+    const pick = want === 'fast' ? r.options.find((x) => /fastest/i.test(x.name)) || r.options.reduce((x, y) => (y.secs < x.secs ? y : x)) : want === 'best' ? r.options.find((x) => /^best/i.test(x.name)) : r.options.find((x) => x.name.startsWith(n.o.name.split(',')[0]));
     const o = pick || r.options[0];
     Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); showStep(); keepNav();
     log('nav replanned', { want, stops: left.length, option: o.name, secs: o.secs, offline: !!r.offline }); say(`${fmtMin(o.secs)} minutes. ${nextStep().text}`);
@@ -1634,7 +1639,7 @@ function showUpdSet() {
 }
 $('set-back').onclick = () => { $('settings').hidden = true; };
 // picking day is asking for a light map, so lite mode's black one goes, whoever turned it on
-function pickTheme(t) { SET.theme = t; save(); log('setting', { theme: t }); if (t === 'light' && lite()) { liteOff(); liteNow(); toast('Lite mode off'); } else restyle(); }
+function pickTheme(t) { SET.theme = t; save(); log('setting', { theme: t }); if (t === 'light' && lite()) { liteOff(); liteNow(); toast('Battery saver mode off'); } else restyle(); }
 for (const b of $('theme').children) b.onclick = () => { pickTheme(b.dataset.t); fillOpts(); };
 for (const k of ['voice', 'buzz', 'oneway', 'd3', 'streets', 'float']) $(k).onchange = () => {
   SET[k] = $(k).checked; save(); log('setting', { [k]: SET[k] });

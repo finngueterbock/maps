@@ -34,7 +34,7 @@ python tools/serve.py             # http://localhost:8000
 
 It serves `web/` and the data in `out/data` (`--data` for another folder, `--port` for another port). Open it in a phone-sized window (your browser's device toolbar). A stand-in for the phone takes the place of the Android side: spoken turns go to the console, rides are kept until you reload.
 
-To try lite mode as battery saver turns it on, run `localStorage.setItem('dev.saver', '1')` in the console and reload.
+To try battery saver mode (`lite` in the code) as the phone turns it on, run `localStorage.setItem('dev.saver', '1')` in the console and reload.
 
 You start in the middle of the region. To be somewhere else, add `?at=51.5074,-0.1278` to the address, or move in the console:
 
@@ -111,6 +111,7 @@ To see the page's console and inspect it, open `chrome://inspect` in Chrome on t
 | Round trips | `loop()` in `web/offline.js` |
 | Search | `find()` in `web/offline.js`, and the index in `pipeline/places.py` |
 | The plan sheet, guiding, the done card | `web/maps.js`, `web/index.html` |
+| The turn arrow | `web/turns.js`, and `arrow()` in `RideService.java` for the notification |
 | Spoken turns | `say()` calls in `web/maps.js`, spoken by `MainActivity` |
 | Costs | `pipeline/costs.py` (see [routing.md](routing.md)) |
 | GPS and recording | `MainActivity.java`, `RideService.java` |
