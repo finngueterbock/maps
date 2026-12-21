@@ -20,6 +20,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - Round trips from 30 to 90 minutes
 - Offline search for places, streets and addresses
 - Ride recording, with stats, GPX export, and maps of every ride and street you've been down
+- Trips you repeat, Strava style: your times plotted by date and by when you leave, and your speed along the way against your usual
 - Material You colours from your wallpaper, or pick a theme
 - Low-power mode with a black screen
 - Updates itself from GitHub releases

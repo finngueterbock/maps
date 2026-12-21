@@ -520,3 +520,26 @@ body:not(.map-ready) .maplibregl-ctrl-attrib { visibility: hidden; }
 .you-body .plist li:last-child, .you-body .plist li:last-child button { border-bottom: 0; }
 .viewing .pin-head { margin-bottom: 0; align-items: center; }
 .viewing .pill { padding: 8px 14px; } .viewing .pin-head .round { margin: 0 -8px 0 0; }
+/* trips you repeat, and speed along a ride */
+#ag-unit { font-style: normal; }
+#again .title { font-size: 20px; line-height: 1.2; }
+.plot { margin: 10px 0 0; touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
+.plot svg { display: block; width: 100%; height: auto; }
+.plot text { stroke: none; font: 500 11.5px var(--ui); fill: var(--muted); }
+.plot .ax { stroke: var(--line); }
+.plot path, .spark path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .curve, .plot .mine { stroke: var(--accent); stroke-width: 2.5; }
+.plot .usual, .spark path { stroke: var(--muted); }
+.plot .usual { stroke-dasharray: 2 5; }
+.plot .hair { stroke: var(--muted); }
+.plot .dot { fill: var(--muted); stroke: var(--bg); stroke-width: 1.5; }
+.plot .dot.over { fill: var(--bg); stroke: var(--muted); }
+.plot .dot.on { fill: var(--accent); stroke: var(--bg); stroke-width: 2; }
+.keys { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 6px 0; font-size: 12.5px; color: var(--muted); }
+.key { display: inline-flex; align-items: center; gap: 7px; }
+.key i { width: 16px; border-top: 2.5px solid var(--accent); } .key.usual i { border-top: 2px dashed var(--muted); }
+.ag-one { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 6px 8px; }
+.ag-one b, .ag-one small { display: block; } .ag-one small { color: var(--muted); font-size: 14px; }
+.ag-one .pill { padding: 8px 16px; }
+.spark { width: 64px; height: 28px; flex: none; margin-left: auto; opacity: .8; }
+.along { width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .4); }

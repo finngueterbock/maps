@@ -50,6 +50,7 @@ python tools/serve.py &                       # then, with Playwright for Python
 pip install playwright && python -m playwright install chromium
 python test/page.py http://localhost:8000     # the page end to end in a headless phone-sized browser
 python test/page.py http://localhost:8000 --shots shots/    # and screenshots
+python test/page.py http://localhost:8000 --repeats          # just the trips you repeat, on made-up rides (20 seconds)
 ```
 
 The [Check workflow](../.github/workflows/check.yml) runs all of these on every push, on the Liechtenstein test region, and builds the app.
@@ -101,6 +102,7 @@ To see the page's console and inspect it, open `chrome://inspect` in Chrome on t
 | The map style | `style()` in `web/maps.js`, built on the Protomaps basemap layers, then restyled |
 | Colours, for the page and the map | `web/theme.js`: add a line to `THEMES` with a name, a hue (0 to 360, OKLCH) and a chroma, and it shows up in Settings |
 | Rides, stats, all rides on the map | `showYou()` and `showRides()` in `web/maps.js` |
+| Trips you repeat, their charts, speed along a ride | `web/repeats.js` |
 | Planning, options, turns | `plan1()`, `steps()` in `web/offline.js` |
 | Round trips | `loop()` in `web/offline.js` |
 | Search | `find()` in `web/offline.js`, and the index in `pipeline/places.py` |

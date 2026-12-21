@@ -422,7 +422,7 @@ async function opened() {
   if (!d) return;
   log('opened from another app', { coords: Number.isFinite(d.lat), words: !!d.q });
   if (S.nav) { toast('Finish this trip first'); return; }
-  for (const id of ['places', 'place-edit', 'settings', 'pin', 'you', 'rides']) $(id).hidden = true;
+  for (const id of ['places', 'place-edit', 'settings', 'pin', 'you', 'rides', 'again']) $(id).hidden = true;
   if (!$('done').hidden) closeDone();
   if (d.go) { shortcut(d.go); return; }
   if (Number.isFinite(d.lat)) {
@@ -1184,11 +1184,9 @@ function checkRide() {
 let verdict = null; const reasons = new Set(); let doneCtx = null;
 function finished(id, r, nav) {
   let pts = []; try { pts = JSON.parse(N.ride(String(id || ''))).filter((p) => Number.isFinite(p.la) && (p.acc || 0) < 40); } catch { /* */ }
-  let m = 0; let moving = 0; let top = 0;
-  let wd = 0; let wt = 0;   // moving time from 10-second stretches, so a jumpy fix doesn't count as stopping
+  let m = 0; const moving = movingSecs(pts); let top = 0;
   for (let i = 1; i < pts.length; i++) {
-    const d = dist([pts[i - 1].lo, pts[i - 1].la], [pts[i].lo, pts[i].la]); const dt = (pts[i].t - pts[i - 1].t) / 1000; m += d; if (pts[i].spd) top = Math.max(top, pts[i].spd);
-    if (dt > 0 && dt < 60) { wd += d; wt += dt; if (wt >= 10) { if (wd / wt > 1) moving += wt; wd = 0; wt = 0; } }
+    m += dist([pts[i - 1].lo, pts[i - 1].la], [pts[i].lo, pts[i].la]); if (pts[i].spd) top = Math.max(top, pts[i].spd);
   }
   const secs = Math.round(r.started ? (Date.now() - r.started) / 1000 : pts.length > 1 ? (pts[pts.length - 1].t - pts[0].t) / 1000 : 0);
   hideRide(); setSrc('track', { type: 'FeatureCollection', features: pts.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map((p) => [p.lo, p.la]) } }] : [] });
@@ -1210,9 +1208,8 @@ function finished(id, r, nav) {
   log('finished', doneCtx);
   $('done-new').hidden = true; setSrc('fresh', empty);
   if (pts.length > 5) {
-    const me = { id: String(id || ''), mode: (nav ? S.nav && S.nav.mode : null) || SET.mode, secs: (pts[pts.length - 1].t - pts[0].t) / 1000, a: [pts[0].la, pts[0].lo], b: [pts[pts.length - 1].la, pts[pts.length - 1].lo] };
-    if (m > 300) rideList(true).then((list) => { const t = tripRank(list, me); if (t && !$('done').hidden) { $('done-match').textContent += ` ${t}.`; doneCtx.rank = t; } }).catch(() => {});
     keepRide(id, pts, r && r.meta);
+    if (m > 300) rideList(true).then((list) => { const t = tripRank(list, list.find((x) => x.id === String(id))); if (t && !$('done').hidden) { $('done-match').textContent += ` ${t}.`; doneCtx.rank = t; } }).catch(() => {});
     api('/api/new', { pts: pts.map((p) => [p.la, p.lo]) }).then((r) => {
       if (!r || !r.metres || $('done').hidden) return; doneCtx.fresh = r.metres;
       $('new-m').textContent = `${fmtKm(r.metres)} of new streets`; $('new-names').textContent = r.names.length ? r.names.slice(0, 6).join(', ') + (r.names.length > 6 ? ` and ${r.names.length - 6} more` : '') : 'Paths with no name';
@@ -1246,12 +1243,12 @@ function slimLine(pts, tol = 4) {     // Douglas-Peucker in metres: a ride's lin
   return pts.filter((_, i) => keep[i]).map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]);
 }
 function rideSummary(id, raw) {
-  const meta = raw.find((x) => x.type === 'start') || {}; const pts = raw.filter((p) => Number.isFinite(p.la) && (p.acc || 0) < 40);
+  const meta = raw.find((x) => x.type === 'start') || {}; const pts = trimEnds(raw.filter((p) => Number.isFinite(p.la) && (p.acc || 0) < 40));
   if (pts.length < 5) return null;
   let m = 0; for (let i = 1; i < pts.length; i++) m += dist([pts[i - 1].lo, pts[i - 1].la], [pts[i].lo, pts[i].la]);
   const name = (e) => (e && e.name && e.kind !== 'Me' ? e.name : '');
   return { id, t: pts[0].t, secs: Math.round((pts[pts.length - 1].t - pts[0].t) / 1000), metres: Math.round(m), mode: meta.mode === 'walk' || meta.bike === 'walk' ? 'walk' : 'cycle',
-    from: name(meta.a), to: name(meta.b), a: [pts[0].la, pts[0].lo], b: [pts[pts.length - 1].la, pts[pts.length - 1].lo], line: slimLine(pts.map((p) => [p.lo, p.la])) };
+    from: name(meta.a), to: name(meta.b), a: [pts[0].la, pts[0].lo], b: [pts[pts.length - 1].la, pts[pts.length - 1].lo], line: slimLine(pts.map((p) => [p.lo, p.la])), go: Math.round(movingSecs(pts)), p: paceOf(pts) };
 }
 function keepRide(id, pts, meta) {
   if (!id) return; const sums = rideSums(); const raw = [{ type: 'start', ...(meta || {}) }, ...pts]; const r = rideSummary(String(id), raw); if (!r) return;
@@ -1262,23 +1259,16 @@ async function rideList(fresh) {
   const sums = rideSums(); let ids = []; try { ids = JSON.parse(N.rides()); } catch { /* */ } let changed = false;
   const now = JSON.parse(N.info()).ride;
   for (const id of ids) {
-    if (sums[id] !== undefined || id === now) continue;
+    if ((sums[id] !== undefined && (!sums[id] || sums[id].go !== undefined)) || id === now) continue;     // no `go`: kept by a version before speeds
     let raw = []; try { raw = JSON.parse(N.ride(id)); } catch { /* */ }
-    sums[id] = rideSummary(id, raw) || 0; changed = true;     // 0: too short to keep, don't look again
+    sums[id] = rideSummary(id, raw) || sums[id] || 0; changed = true;     // 0: too short to keep, don't look again
   }
   if (changed) try { localStorage.setItem(RIDEKEY, JSON.stringify(sums)); } catch (e) { log('rides not kept', { e: String(e) }); }
   RIDES = Object.values(sums).filter(Boolean).sort((a, b) => b.t - a.t); return RIDES;
 }
 const walkish = (m) => m === 'walk';
 const rideTitle = (r) => (r.from && r.to ? `${r.from} to ${r.to}` : r.to ? `To ${r.to}` : r.from ? `From ${r.from}` : walkish(r.mode) ? 'A walk' : 'A ride');
-// the same trip: started and ended within 250 m of each other, the same way of going
-function sameTrips(list, r) { return list.filter((x) => x.id !== r.id && walkish(x.mode) === walkish(r.mode) && dist([x.a[1], x.a[0]], [r.a[1], r.a[0]]) < 250 && dist([x.b[1], x.b[0]], [r.b[1], r.b[0]]) < 250); }
-const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-function tripRank(list, r) {
-  const o = sameTrips(list, r); if (!o.length) return '';
-  const all = [...o.map((x) => x.secs), r.secs].sort((a, b) => a - b); const k = all.indexOf(r.secs) + 1; const best = all[0];
-  return k === 1 ? `Your fastest of ${all.length} on this trip, ${mmss(Math.min(...o.map((x) => x.secs)) - r.secs)} quicker than before` : `${k === 2 ? '2nd' : k === 3 ? '3rd' : `${k}th`} of ${all.length} on this trip, ${mmss(r.secs - best)} off your best`;
-}
+const mmss = (s) => `${s < 3600 ? Math.floor(s / 60) : `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const dayTime = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const nWay = (list) => { const w = list.filter((r) => walkish(r.mode)).length; const c = list.length - w; const n = (k, one, many) => (k ? `${k} ${k === 1 ? one : many}` : ''); return [n(c, 'ride', 'rides'), n(w, 'walk', 'walks')].filter(Boolean).join(', '); };
 const rideBits = (r, rank) => [dayTime(r.t), fmtKm(r.metres), `${fmtMin(r.secs)}${r.secs < 3600 ? ' min' : ''}`, rank.startsWith('Your fastest') ? 'your fastest' : ''].filter(Boolean).join(' · ');
@@ -1302,13 +1292,13 @@ function shareGpx(r) { log('tap', { b: 'gpx' }); if (N.shareRide) N.shareRide(r.
 const lineOf = (r) => ({ type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: r.line } });
 function boxOf(list) { let w = 180; let s = 90; let e = -180; let n = -90; for (const r of list) for (const [x, y] of r.line) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); } return [[w, s], [e, n]]; }
 function viewOn(title, sub, list, from) {
-  for (const id of ['you', 'rides']) $(id).hidden = true; S.viewing = true; S.viewFrom = from; S.follow = false; $('locate').classList.remove('follow'); document.body.classList.add('viewing');
+  for (const id of ['you', 'rides', 'again']) $(id).hidden = true; S.viewing = true; S.viewFrom = from; S.follow = false; $('locate').classList.remove('follow'); document.body.classList.add('viewing');
   $('vw-title').textContent = title; $('vw-sub').textContent = sub; $('viewing').hidden = false; streetsVis();
-  map.fitBounds(boxOf(list), { padding: { top: 90, bottom: 150, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 });
+  map.fitBounds(boxOf(list), { padding: { top: 90, bottom: $('viewing').getBoundingClientRect().height + 60, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 });
 }
 function showRide(r, rank, from) {
-  hideRide(); setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = false; $('vw-gpx').onclick = () => shareGpx(r);
-  viewOn(rideTitle(r), `${rideBits(r, '')}${rank ? `. ${rank}` : ''}`, [r], from); log('ride shown', {});
+  hideRide(); setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = false; $('vw-gpx').onclick = () => shareGpx(r); $('viewing').hidden = false; viewSpeed(r);
+  viewOn(rideTitle(r), `${rideBits(r, '')}${kmh(r) ? ` · ${kmh(r).toFixed(1)} km/h` : ''}${rank ? `. ${rank}` : ''}`, [r], from); log('ride shown', {});
 }
 function showRides(list, what, from) {
   hideRide(); S.allRides = list; setSrc('rides', { type: 'FeatureCollection', features: list.map(lineOf) }); $('vw-gpx').hidden = true;
@@ -1318,7 +1308,7 @@ map.on('click', 'rides-hit', (e) => {
   const list = S.allRides; const r = list && e.features[0] && list.find((x) => x.id === e.features[0].properties.id); if (!r) return;
   const [what, from] = [$('vw-sub').textContent.replace(/\. Tap.*/, ''), S.viewFrom]; showRide(r, tripRank(RIDES || list, r), () => showRides(list, what, from));
 });
-function hideRide() { S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
+function hideRide() { viewSpeed(null); S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
 function viewBack() { const f = S.viewFrom; hideRide(); if (f) f(); }
 $('vw-x').onclick = viewBack;
 $('rides-open').onclick = openRides;
@@ -1342,11 +1332,12 @@ function barsOf(span, list) {
 }
 const sumOf = (list, k) => list.reduce((a, r) => a + r[k], 0);
 const kmOf = (m) => { const k = m / 1000; return k < 100 ? k.toFixed(1) : Math.round(k).toLocaleString('en-GB'); };
-function openYou() { hidePin(); dockOpen(false); $('you').hidden = false; $('you').querySelector('.you-body').scrollTop = 0; log('open', { panel: 'you' }); showYou(); }
+function openYou() { allTrips = false; hidePin(); dockOpen(false); $('you').hidden = false; $('you').querySelector('.you-body').scrollTop = 0; log('open', { panel: 'you' }); showYou(); }
 async function showYou() {
   const all = await rideList(true); const from = () => { $('you').hidden = false; };
   $('you-stats').hidden = !all.length; $('rides-open').hidden = !all.length;
   $('you-rides').replaceChildren(...(all.length ? all.slice(0, 3).map((r) => rideRow(all, r, from)) : [el('li', 'hint', NORIDES)]));
+  showTrips(all);
   $('you-places').replaceChildren(...(S.saved.length ? [...S.saved].sort(order).slice(0, 4).map(placeRow) : [el('li', 'hint', 'Home, work and anywhere else you go a lot.')])); $('saved-open').textContent = S.saved.length ? 'See all' : 'Add';
   if (!all.length) return;
   for (const b of $('you-span').children) b.classList.toggle('on', b.dataset.v === SET.span);
@@ -1659,6 +1650,7 @@ app.back = () => {
   if (!$('place-edit').hidden) { closeEdit(); return true; }
   if (!$('places').hidden) { $('places').hidden = true; return true; }
   if (!$('help').hidden) { closeHelp(); return true; }
+  if (!$('again').hidden) { $('again').hidden = true; return true; }
   if (!$('rides').hidden) { $('rides').hidden = true; return true; }
   if (!$('settings').hidden) { $('settings').hidden = true; return true; }
   if (!$('you').hidden) { $('you').hidden = true; return true; }

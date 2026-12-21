@@ -13,6 +13,8 @@ from playwright.sync_api import sync_playwright
 
 URL = next((a for a in sys.argv[1:] if a.startswith('http')), 'http://localhost:8000')
 SHOTS = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
+ONLY = '--repeats' in sys.argv      # just the part about trips you repeat, which is the quickest
+STATION = ('station', 'bahnhof', 'gare', 'estación', 'estació', 'stazione', 'estação')     # in a few languages
 bad = 0
 
 
@@ -48,13 +50,64 @@ class Page:
     def close(self): self.b.close()
 
 
+# made-up rides along a planned route, in place of the phone's: 24 mornings there (slower after half past eight; the last one
+# crawls through the middle; one waits ten minutes before setting off and one is left recording at the end), 6 evenings back,
+# and two different round trips from the same door, three times each
+MADE = """async ([a, b]) => {
+  const line = (await api('/api/plan', { a: [a.lat, a.lon], b: [b.lat, b.lon], mode: 'cycle' })).options[0].line; const c = cumul(line);
+  // the first 5 km of it: a commute
+  const there = line.filter((_, i) => c[i] < 5000); const back = [...there].reverse(); const raw = {}; let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  const ride = (line, at, v, o = {}) => {
+    const c = cumul(line); const all = c[c.length - 1]; const id = `made-${String(Object.keys(raw).length).padStart(2, '0')}`; const pts = []; let t = +at; const put = (f, spd) => { const [x, y] = pointAt(line, f); pts.push({ t, la: y + rnd() * 3e-5, lo: x + rnd() * 3e-5, acc: 5, spd }); t += 2000; };
+    for (let i = 0; i < (o.wait || 0); i += 2) put(0, 0);
+    for (let d = 0; d < all;) { const f = d / all; const s = v * (o.crawl && f > 0.4 && f < 0.6 ? 0.4 : 1); put(f, s); d += s * 2; if (f < 0.3 && (d / all) >= 0.3) for (let i = 0; i < 40; i += 2) put(d / all, 0); }
+    put(1, 0); for (let i = 0; i < (o.after || 0); i += 2) put(1, 0); raw[id] = [{ type: 'start', kind: 'free', mode: 'cycle' }, ...pts]; };
+  const day = (k, h, m) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - k, h, m); };
+  for (let i = 0; i < 24; i++) { const late = i % 2; ride(there, day(60 - i * 2, late ? 8 : 7, late ? 35 + (i % 8) * 2 : 40 + (i % 7) * 2), (late ? 4.4 : 5.4) + rnd() * 0.5, i === 23 ? { crawl: 1 } : i === 5 ? { wait: 600 } : i === 8 ? { after: 900 } : {}); }
+  for (let i = 0; i < 6; i++) ride(back, day(59 - i * 5, 17, 30 + i * 3), 5 + rnd() * 0.4);
+  const cut = (l, f) => { const k = Math.max(2, Math.floor(l.length * f)); return [...l.slice(0, k), ...l.slice(0, k - 1).reverse()]; };
+  for (let i = 0; i < 3; i++) { ride(cut(there, 0.5), day(50 - i, 12, 0), 5); ride(cut(there, 0.9), day(40 - i, 12, 0), 5); }
+  N.rides = () => JSON.stringify(Object.keys(raw)); N.ride = (id) => JSON.stringify(raw[id] || []); return cumul(there).pop();
+}"""
+
+
+def repeats(p):
+    """trips you repeat: grouped, timed and charted, on rides whose answers are known"""
+    a = Page(p)
+    for q in STATION:
+        rows = a.E(f"offFind({json.dumps(q)}, [{a.region['centre'][1]}, {a.region['centre'][0]}])")
+        if len(rows) > 1: break
+    h = rows[0]; metres = a.g.evaluate(MADE, [h, max(rows, key=lambda x: (x['lat'] - h['lat']) ** 2 + (x['lon'] - h['lon']) ** 2)]); a.E("openYou()"); a.w(1200)
+    n = a.E("trips(RIDES).all.map(g => [g.loop, g.rides.length])"); check('repeats: there, back and two round trips', sorted(n) == sorted([[False, 24], [False, 6], [True, 3], [True, 3]]), n)
+    check('repeats: on the You page', a.E("document.querySelectorAll('#you-trips li button').length") == 3 and a.vis('trips-open')); a.E("document.querySelector('#you-trips-sec').scrollIntoView()"); a.w(400); a.shot('repeats')
+    s = a.E("trips(RIDES).all[0].rides.map(r => [r.secs, r.go, r.metres, kmh(r)])"); long = max(x[0] for x in s)
+    check('waiting at either end is left out', long < metres / 4.0 * 1.02 + metres * 0.2 / 4.0 * 1.6 + 60, f'longest {long} s over {metres:.0f} m')
+    check('a red light is not moving time', all(20 <= x[0] - x[1] <= 60 for x in s), sorted(x[0] - x[1] for x in s))
+    a.g.click('#you-trips li button'); a.w(1500); check('its own page', a.vis('again') and a.E("document.querySelectorAll('#ag-times circle').length") == 24, a.E("$('ag-title').textContent"))
+    check('its name has both ends', ' to ' in a.E("$('ag-title').textContent")); a.shot('repeat')
+    check('the charts fill the width', a.E("['ag-times', 'ag-speed'].every((i) => $(i).firstChild.getBoundingClientRect().width > innerWidth * 0.85)"))
+    a.g.click('#ag-by button[data-v="left"]'); a.w(500); t = a.E("$('ag-tip').textContent"); check('when to leave', t.startswith('Quickest leaving 07:30 to 08:00') and '08:30 to 09:00' in t, t); a.shot('repeat-left')
+    v = a.E("speeds(trips(RIDES).all[0].rides[0])"); check('the slow stretch shows in the middle', v[50] < 0.55 * v[80], f'{v[50]:.1f} against {v[80]:.1f} km/h')
+    check('against the usual', a.E("!!document.querySelector('#ag-speed .usual')"))
+    x = a.E("(() => { const r = $('ag-times').getBoundingClientRect(); const c = document.querySelector('#ag-times circle').getBoundingClientRect(); return [c.x + c.width / 2, c.y + c.height / 2]; })()"); was = a.E("$('ag-when').textContent"); a.g.mouse.click(*x); a.w(300)
+    check('tapping a dot picks that ride', a.E("$('ag-when').textContent") != was, a.E("$('ag-when').textContent + ', ' + $('ag-how').textContent"))
+    check('the other way', a.E("document.querySelectorAll('#ag-other li').length") == 1); a.E("$('ag-back-sec').scrollIntoView()"); a.w(300); a.shot('repeat-speed')
+    a.g.click('#ag-map'); a.w(1500); check('on the map, with its speed', a.vis('viewing') and a.vis('vw-speed-box') and not a.vis('again'))
+    b = a.g.locator('#vw-speed').bounding_box(); a.g.mouse.click(b['x'] + b['width'] / 2, b['y'] + 60); a.w(400); check('a finger on the chart marks the place on the map', a.E("document.querySelectorAll('.along').length") == 1, a.E("$('vw-key').textContent")); a.shot('ride-speed')
+    a.E("app.back()"); a.w(500); check('back: the trip', a.vis('again') and a.E("document.querySelectorAll('.along').length") == 0); a.E("app.back()"); check('back: you', a.vis('you') and not a.vis('again'))
+    ms = a.E("(() => { const l = []; for (let i = 0; i < 1000; i++) l.push({ ...RIDES[i % RIDES.length], id: 'x' + i }); const t = performance.now(); trips(l); for (const r of l) tripRank(l, r); return performance.now() - t; })()"); check('a thousand rides sort quickly', ms < 1500, f'{ms:.0f} ms')
+    check('repeats: no errors', not a.errs, a.errs[:3]); check('repeats: nothing fetched from anywhere else', not a.outside, a.outside[:3]); a.close()
+
+
 with sync_playwright() as p:
+    repeats(p)
+    if ONLY: print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     a = Page(p)
     check('opens with no errors', not a.errs, a.errs[:3])
     lo, la = a.region['centre']; check('knows its region', bool(a.region.get('name')), a.region.get('name'))
     a.loc(la, lo); a.w(800)
     a.E("$('where').click()"); a.w(300)
-    for q in ('station', 'bahnhof', 'gare', 'estación', 'estació', 'stazione', 'estação'):     # "station" in a few languages
+    for q in STATION:
         a.g.fill('#to', q); a.w(6000); n = a.E("document.querySelectorAll('#hits li button').length")
         if n: break
     check('search finds places', n > 0, f'{n} for "{q}"')

@@ -147,6 +147,7 @@
       <div class="stats" id="you-tiles"></div>
       <button type="button" id="you-map" class="you-map"><canvas aria-hidden="true"></canvas><span id="you-map-text"></span></button>
     </div>
+    <section class="more-sec" id="you-trips-sec" hidden><h3>Trips you repeat<button type="button" id="trips-open" class="more-link">See all</button></h3><ul id="you-trips" class="plist"></ul></section>
     <section class="more-sec"><h3>Rides<button type="button" id="rides-open" class="more-link">See all</button></h3><ul id="you-rides" class="plist"></ul></section>
     <section class="more-sec"><h3>Saved places<button type="button" id="saved-open" class="more-link">See all</button></h3><ul id="you-places" class="plist"></ul></section>
   </div>
@@ -185,7 +186,7 @@
 
 <div id="pin" class="glass pin-pop" hidden><div class="pin-head"><div><b id="pin-name">Dropped pin</b><small id="pin-sub"></small></div><button type="button" id="pin-x" class="round flat" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div><div class="row"><button type="button" id="pin-stop" class="pill go" hidden>Add stop</button><button type="button" id="pin-to" class="pill go">Go here</button><button type="button" id="pin-from" class="pill ghost">From here</button><button type="button" id="pin-save" class="pill ghost">Save</button></div></div>
 <!-- a ride, or all of them, on the map -->
-<div id="viewing" class="glass pin-pop viewing" hidden><div class="pin-head"><div><b id="vw-title"></b><small id="vw-sub"></small></div><button type="button" id="vw-gpx" class="pill ghost small">GPX</button><button type="button" id="vw-x" class="round flat" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div></div>
+<div id="viewing" class="glass pin-pop viewing" hidden><div class="pin-head"><div><b id="vw-title"></b><small id="vw-sub"></small></div><button type="button" id="vw-gpx" class="pill ghost small">GPX</button><button type="button" id="vw-x" class="round flat" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div><div id="vw-speed-box" hidden><div class="plot" id="vw-speed" role="img"></div><p class="keys" id="vw-key"></p></div></div>
 <div id="crosshair" hidden><i></i></div>
 <section id="nope-card" class="glass choose-card nope-card" hidden>
   <small>None of these</small>
@@ -206,6 +207,19 @@
   <div class="find-head"><button type="button" id="rides-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title">Your rides</h2></div>
   <p class="lede">Rides and walks recorded in the app. Tap one to see it on the map.</p>
   <ul id="rides-list" class="plist"></ul>
+</section>
+<section id="again" class="panel" hidden>
+  <div class="find-head"><button type="button" id="ag-close" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title" id="ag-title"></h2></div>
+  <div class="you-body">
+    <p class="you-total"><b id="ag-usual"></b> <i id="ag-unit"></i> <span id="ag-n"></span></p>
+    <div class="stats" id="ag-tiles"></div>
+    <div class="seg wide" id="ag-by"><button type="button" data-v="date">Over time</button><button type="button" data-v="left">By leaving time</button></div>
+    <div class="plot" id="ag-times" role="img"></div>
+    <p class="lede" id="ag-tip" hidden></p>
+    <div class="ag-one"><div><b id="ag-when"></b><small id="ag-how"></small></div><button type="button" id="ag-map" class="pill ghost small">Map</button></div>
+    <section class="more-sec" id="ag-speed-sec"><h3>Speed along the way</h3><div class="plot" id="ag-speed" role="img"></div><p class="keys" id="ag-key"></p></section>
+    <section class="more-sec" id="ag-back-sec" hidden><h3>The other way</h3><ul id="ag-other" class="plist"></ul></section>
+  </div>
 </section>
 <section id="places" class="panel" hidden>
   <div class="find-head"><button type="button" id="places-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title">Saved places</h2><button type="button" id="places-add" class="pill go small"><svg class="ic"><use href="#i-plus"/></svg>Add</button></div>
@@ -251,5 +265,6 @@
 <script src="/region.js"></script>
 <script src="theme.js"></script>
 <script src="maps.js"></script>
+<script src="repeats.js"></script>
 </body>
 </html>
