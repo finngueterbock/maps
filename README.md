@@ -9,7 +9,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 <p>
 <img src="docs/screenshots/plan.webp" width="200" alt="Route options">
 <img src="docs/screenshots/guide.webp" width="200" alt="Navigation">
-<img src="docs/screenshots/loop.webp" width="200" alt="45 minute round trip">
+<img src="docs/screenshots/you.webp" width="200" alt="Rides and stats">
 <img src="docs/screenshots/light.webp" width="200" alt="Light theme">
 </p>
 
@@ -19,7 +19,8 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - Turn-by-turn navigation with voice and rerouting
 - Round trips from 30 to 90 minutes
 - Offline search for places, streets and addresses
-- Ride recording, GPX export, and a map of streets you've been down
+- Ride recording, with stats, GPX export, and maps of every ride and street you've been down
+- Material You colours from your wallpaper, or pick a theme
 - Low-power mode with a black screen
 - Updates itself from GitHub releases
 
@@ -68,6 +69,7 @@ GitHub Actions turns an OpenStreetMap extract into a routing graph, search index
 pipeline/         OSM extract -> routing and search data
 web/              UI
 web/offline.js    router and search
+web/theme.js      colour themes
 android/          WebView wrapper: GPS, voice, recording, downloads, updates
 tools/            tiles, dev server, signing key
 test/             router and UI tests

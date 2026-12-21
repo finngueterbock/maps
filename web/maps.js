@@ -37,7 +37,7 @@ const LOCAL = {
 };
 
 /* ---------- settings ---------- */
-const SET = Object.assign({ theme: 'auto', lite: false, voice: true, buzz: true, oneway: true, d3: true, streets: true, float: true, mode: 'fixie', goal: 'usual', hills: 'normal', extra: 25, mins: 10, night: 'auto' },
+const SET = Object.assign({ theme: 'auto', palette: 'system', span: 'all', lite: false, voice: true, buzz: true, oneway: true, d3: true, streets: true, float: true, mode: 'fixie', goal: 'usual', hills: 'normal', extra: 25, mins: 10, night: 'auto' },
   JSON.parse(localStorage.getItem('maps.set') || '{}'));
 const save = () => localStorage.setItem('maps.set', JSON.stringify(SET));
 // lite mode: on in Settings, or on by itself while the phone's battery saver is (unless turned off for this go of it)
@@ -73,16 +73,24 @@ function sunAlt(ms) {
   return Math.asin(Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(lst - ra)) / r;
 }
 const isDark = () => (SET.theme === 'auto' ? sunAlt(Date.now()) < -3 : SET.theme === 'dark') || lite();
+// the phone's own Material You tones, if it gives them (theme.js has the rest)
+let PHONE = null; function phoneColours() { try { PHONE = N.colors ? JSON.parse(N.colors()) : null; } catch { PHONE = null; } } phoneColours();
+const palette = () => (THEMES[SET.palette] && (SET.palette !== 'system' || PHONE) ? SET.palette : 'violet');
+let MAPC = null;     // the map's colours in this theme
+let varsOn = window.bootVars || [];     // the variables set on the page now (boot.js sets the last visit's)
 function applyTheme() {
   const dark = isDark(); const d = document.documentElement; d.dataset.theme = dark ? 'dark' : 'light'; d.classList.toggle('lite', lite());
-  try { localStorage.setItem('maps.look', JSON.stringify(lite() ? 'lite' : dark ? 'dark' : 'light')); } catch { /* */ }
-  document.querySelector('meta[name=theme-color]').content = lite() ? '#000000' : dark ? '#0f0c1d' : '#e9eaf0';
+  const t = themeFor(palette(), dark, lite(), PHONE); MAPC = t.map;
+  for (const k of varsOn) d.style.removeProperty(k);
+  varsOn = Object.keys(t.vars); for (const k of varsOn) d.style.setProperty(k, t.vars[k]);
+  try { localStorage.setItem('maps.look', JSON.stringify(lite() ? 'lite' : dark ? 'dark' : 'light')); localStorage.setItem('maps.vars', JSON.stringify(t.vars)); } catch { /* */ }
+  document.querySelector('meta[name=theme-color]').content = lite() ? '#000000' : MAPC.bg;
   try { N.bars(!dark); } catch { /* old app */ }
   document.body.classList.toggle('lite', lite());
   return dark;
 }
 
-/* ---------- the map, in flex colours: violet nights, lilac days ---------- */
+/* ---------- the map, in the theme's colours ---------- */
 function tintFlavour(f, lo, span, greenK, fixed) {
   const tint = (c) => {
     let r; let g; let b; let a = 1; const m = /^#([0-9a-f]{6})$/i.exec(c); const ma = /^rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)$/.exec(c);
@@ -110,14 +118,12 @@ function flavour(dark) {
       ...g('#4c4a5c', ['major', 'bridges_major']), ...g('#5a5870', ['highway', 'bridges_highway']), ...g('#22212a', ['tunnel_other', 'tunnel_minor', 'tunnel_link', 'tunnel_major', 'tunnel_highway']),
     });
   }
-  const f = basemaps.namedFlavor(dark ? 'dark' : 'light');
-  return dark ? tintFlavour(f, [15, 11, 32], [160, 140, 220], 0.5, { background: '#0f0c1d', earth: '#130f26', water: '#08061a', buildings: '#120e25', railway: '#2a2150' })
-    : tintFlavour(f, [30, 20, 84], [216, 223, 170], 0.55, { background: '#e4e1f2', water: '#b9acf0' });
+  return tintFlavour(basemaps.namedFlavor(dark ? 'dark' : 'light'), MAPC.lo, MAPC.span, MAPC.greens, MAPC.fixed);
 }
 function style(dark) {
   const s = { version: 8, glyphs: 'here://vendor/fonts/{fontstack}/{range}.pbf', sprite: `here://vendor/sprites/${dark ? 'dark' : 'light'}`, sources: {}, layers: [] };
   // before the map data is on the phone there's nothing to draw but the background
-  if (!DATA.have) return { ...s, layers: [{ id: 'background', type: 'background', paint: { 'background-color': black ? '#000000' : dark ? '#0f0c1d' : '#e4e1f2' } }] };
+  if (!DATA.have) return { ...s, layers: [{ id: 'background', type: 'background', paint: { 'background-color': black ? '#000000' : MAPC.fixed.background } }] };
   return { ...s, sources: { base: { type: 'vector', url: `pmtiles://${location.origin}/data/map.pmtiles`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://protomaps.com">Protomaps</a>' } },
     layers: basemaps.layers('base', flavour(dark), { lang: REGION.language || 'en' }).map(roadNames).map(dimmed) };
 }
@@ -158,7 +164,7 @@ function roadNames(l) {
   return { ...l, minzoom: major ? 11 : 14,
     layout: { ...l.layout, 'text-field': shortName(), 'text-font': ['Noto Sans Medium'], 'text-letter-spacing': 0.02, 'text-padding': 3,
       'text-size': ['interpolate', ['linear'], ['zoom'], 13, major ? 11.5 : 10.5, 15, major ? 13.5 : 12.5, 17, 15.5, 19, 17] },
-    paint: { 'text-color': black ? (major ? '#b9b4cc' : '#8f8aa6') : dark ? (major ? '#f1edff' : '#d7d0f5') : (major ? '#221a44' : '#3b3360'), 'text-halo-color': black ? '#000000' : dark ? '#0f0c1d' : '#ffffff', 'text-halo-width': 2, 'text-halo-blur': 0.3 } };
+    paint: { 'text-color': black ? (major ? '#b9b4cc' : '#8f8aa6') : (major ? MAPC.label : MAPC.label2), 'text-halo-color': black ? '#000000' : MAPC.halo, 'text-halo-width': 2, 'text-halo-blur': 0.3 } };
 }
 maplibregl.addProtocol('pmtiles', new pmtiles.Protocol().tile);
 // fonts and map symbols are fetched here on the page, not in the map's workers, so the phone sees them and keeps a copy for offline
@@ -175,7 +181,7 @@ const map = new maplibregl.Map({ container: 'map', style: style(dark), center: L
 map.addControl(new maplibregl.AttributionControl({ compact: true }), 'top-right');     // up top, clear of the dock and sheets
 map.once('load', () => { document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'); document.body.classList.add('map-ready'); });   // folded into the (i) until tapped
 const empty = { type: 'FeatureCollection', features: [] };
-const SRC = { turnblk: empty, sel: empty, streets: empty, alts: empty, route: empty, done: empty, track: empty, plan: empty, turns: empty, fresh: empty, bays: empty };
+const SRC = { turnblk: empty, sel: empty, streets: empty, alts: empty, route: empty, done: empty, track: empty, plan: empty, turns: empty, fresh: empty, rides: empty, bays: empty };
 // guiding: wide roads, like Waze, and a fat route line, so the way ahead reads at a glance on the bars
 const NAVK = 1.6; let BASEW = {};
 const scaleW = (w, k) => (typeof w === 'number' ? w * k : Array.isArray(w) && w[0] === 'interpolate' ? w.map((v, i) => (i > 3 && i % 2 === 0 && typeof v === 'number' ? v * k : v)) : w);
@@ -204,17 +210,17 @@ function layers() {
   const roadCol = flavour(dark); const fade = planningNow();
   for (const [k, base, c] of [['service', 'roads_minor_service', roadCol.minor_service], ['minor', 'roads_minor', roadCol.minor_a], ['major', 'roads_major', roadCol.major]]) {
     const l = map.getStyle().layers.find((x) => x.id === base); const w = l && l.paint ? l.paint['line-width'] : 2;
-    add({ id: `streets-${k}`, type: 'line', source: 'streets', filter: ['==', ['get', 'k'], k], layout: { ...line, visibility: SET.streets && !S.nav ? 'visible' : 'none' },
-      paint: { 'line-color': mix(cssv('--accent'), typeof c === 'string' ? c : dark ? '#1d1838' : '#ffffff', black ? 0.45 : dark ? 0.56 : 0.5), 'line-width': streetW(w), 'line-opacity': fade ? 0.3 : 1 } }, under);
+    add({ id: `streets-${k}`, type: 'line', source: 'streets', filter: ['==', ['get', 'k'], k], layout: { ...line, visibility: streetsOn() ? 'visible' : 'none' },
+      paint: { 'line-color': mix(cssv('--accent'), typeof c === 'string' ? c : MAPC.road, black ? 0.45 : dark ? 0.56 : 0.5), 'line-width': streetW(w), 'line-opacity': fade ? 0.3 : 1 } }, under);
   }
-  add({ id: 'streets', type: 'line', source: 'streets', filter: ['match', ['get', 'k'], ['major', 'minor', 'service'], false, true], layout: { ...line, visibility: SET.streets && !S.nav ? 'visible' : 'none' }, paint: { 'line-color': cssv('--accent'), 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, 0.8, 14, 1.6, 16, 2.6, 18, 4, 19, 5], 'line-opacity': fade ? 0.22 : STREETS_OP } }, under);
-  add({ id: 'alts', type: 'line', source: 'alts', layout: line, paint: { 'line-color': dark ? '#6c6390' : '#9a93b8', 'line-width': 5, 'line-opacity': 0.6 } });
+  add({ id: 'streets', type: 'line', source: 'streets', filter: ['match', ['get', 'k'], ['major', 'minor', 'service'], false, true], layout: { ...line, visibility: streetsOn() ? 'visible' : 'none' }, paint: { 'line-color': cssv('--accent'), 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, 0.8, 14, 1.6, 16, 2.6, 18, 4, 19, 5], 'line-opacity': fade ? 0.22 : STREETS_OP } }, under);
+  add({ id: 'alts', type: 'line', source: 'alts', layout: line, paint: { 'line-color': MAPC.alts, 'line-width': 5, 'line-opacity': 0.6 } });
   add({ id: 'alts-hit', type: 'line', source: 'alts', paint: { 'line-color': '#000', 'line-width': 26, 'line-opacity': 0 } });
   add({ id: 'plan', type: 'line', source: 'plan', layout: line, paint: { 'line-color': cssv('--accent'), 'line-width': 4, 'line-opacity': 0.5, 'line-dasharray': [1, 2] } });
   add({ id: 'route-glow', type: 'line', source: 'route', layout: line, paint: { 'line-color': cssv('--accent'), 'line-width': 18, 'line-opacity': dark ? 0.35 : 0.22, 'line-blur': 10 } });
-  add({ id: 'route-case', type: 'line', source: 'route', layout: line, paint: { 'line-color': black ? '#000000' : dark ? '#0f0c1d' : '#ffffff', 'line-width': 11 } });
+  add({ id: 'route-case', type: 'line', source: 'route', layout: line, paint: { 'line-color': black ? '#000000' : MAPC.halo, 'line-width': 11 } });
   add({ id: 'route', type: 'line', source: 'route', layout: line, paint: { 'line-color': cssv('--accent'), 'line-width': 7 } });
-  add({ id: 'done', type: 'line', source: 'done', layout: line, paint: { 'line-color': dark ? '#4a4566' : '#a9a5bd', 'line-width': 7 } });     // the way you've come, greyed out
+  add({ id: 'done', type: 'line', source: 'done', layout: line, paint: { 'line-color': MAPC.done, 'line-width': 7 } });     // the way you've come, greyed out
   // bike share docks, only in e-bike mode: blue like a parking sign, with a P once you're close in
   const bay = SET.mode === 'ebike' ? 'visible' : 'none';
   add({ id: 'bays', type: 'circle', source: 'bays', minzoom: 12, layout: { visibility: bay }, paint: { 'circle-color': '#2f6bff', 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 15, 7, 17, 10], 'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 15, 1.8] } });
@@ -231,7 +237,7 @@ function layers() {
     'text-field': ['get', 'n'], 'text-font': ['Noto Sans Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 11, 12.5, 14, 13.5, 16, 15, 18, 16], 'text-max-width': 11, 'text-line-height': 1.15,
     'text-variable-anchor': ['left', 'right', 'top', 'bottom'], 'text-radial-offset': ['interpolate', ['linear'], ['zoom'], 15, 2, 16, 2.5, 17, 3, 18, 3.6], 'text-justify': 'auto', 'text-padding': 6,
     'icon-image': 'tag', 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 4, 1, 4], 'symbol-sort-key': ['-', 0, ['get', 'leg']] },
-    paint: { 'text-color': dark ? '#f1edff' : '#1d1640' } });
+    paint: { 'text-color': MAPC.label } });
   arrow('turn-arrow-big', 15, ['>=', ['get', 'leg'], 350]); arrow('turn-arrow-all', 15.5, ['<', ['get', 'leg'], 350]);
   tag('turn-big', 15, ['>=', ['get', 'leg'], 350]);
   tag('turn-all', 15.5, ['<', ['get', 'leg'], 350]);
@@ -242,16 +248,19 @@ function layers() {
   add({ id: 'sel-pin', type: 'symbol', source: 'sel', layout: { 'icon-image': 'sel-pin', 'icon-anchor': 'bottom', 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
   if (ico) add({ id: 'sel-ico', type: 'symbol', source: 'sel', filter: ['has', 'kind'], layout: { 'icon-image': ico, 'icon-size': 0.85, 'icon-offset': [0, -28], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
   add({ id: 'sel-name', type: 'symbol', source: 'sel', layout: { 'text-field': ['get', 'name'], 'text-font': ['Noto Sans Medium'], 'text-size': 15, 'text-anchor': 'left', 'text-offset': [1.2, -1.45], 'text-max-width': 11, 'text-allow-overlap': true, 'text-ignore-placement': true },
-    paint: { 'text-color': cssv('--accent'), 'text-halo-color': dark ? '#0f0c1d' : '#ffffff', 'text-halo-width': 2.2 } });
+    paint: { 'text-color': cssv('--accent'), 'text-halo-color': black ? '#000000' : MAPC.halo, 'text-halo-width': 2.2 } });
   if (selId !== null) hideOnMap(selId);
   add({ id: 'fresh', type: 'line', source: 'fresh', layout: line, paint: { 'line-color': '#ff3d8b', 'line-width': 9, 'line-opacity': 0.9, 'line-blur': 1 } });
-  add({ id: 'track', type: 'line', source: 'track', layout: line, paint: { 'line-color': '#ff6a3d', 'line-width': 5, 'line-opacity': 0.95 } });
+  // all your rides at once: see-through, so the ways you go most stand out
+  add({ id: 'rides', type: 'line', source: 'rides', layout: line, paint: { 'line-color': cssv('--accent'), 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.5, 13, 3, 16, 5], 'line-opacity': 0.7 } });
+  add({ id: 'rides-hit', type: 'line', source: 'rides', paint: { 'line-color': '#000', 'line-width': 24, 'line-opacity': 0 } });
+  add({ id: 'track', type: 'line', source: 'track', layout: line, paint: { 'line-color': cssv('--track'), 'line-width': 5, 'line-opacity': 0.95 } });
   pipLayers(); if (S.nav) navRoads(true);     // the look changed mid-trip (day to night): the guiding widths again
 }
 // a small white dot with an arrow, pointing the way you leave each turn
 // the arrow inside a turn tag: which way you go
 const TURNROT = { straight: 0, left: -90, right: 90, 'slight left': -45, 'slight right': 45, 'sharp left': -135, 'sharp right': 135, uturn: 180 };
-// a white arrow with a deep purple edge, drawn for a turn of `a` degrees (right is positive) coming in from below:
+// a white arrow with a deep edge in the theme's colour, drawn for a turn of `a` degrees (right is positive) coming in from below:
 // the junction is the image's middle, so it sits on the route there and is turned to the road's direction on the map
 function roadArrow(a) {
   const n = 160; const c = document.createElement('canvas'); c.width = n; c.height = n; const x = c.getContext('2d'); const m = n / 2;
@@ -259,7 +268,7 @@ function roadArrow(a) {
   const side = (k) => [end[0] + Math.cos(t) * H * k, end[1] + Math.sin(t) * H * k];
   const path = () => { x.beginPath(); x.moveTo(m, m + L); x.lineTo(m, m); x.lineTo(end[0], end[1]); };
   const head = () => { const l = side(-1); const r = side(1); x.beginPath(); x.moveTo(l[0], l[1]); x.lineTo(tip[0], tip[1]); x.lineTo(r[0], r[1]); x.closePath(); };
-  x.lineCap = 'butt'; x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = '#3a1fb8';
+  x.lineCap = 'butt'; x.lineJoin = 'round'; x.strokeStyle = x.fillStyle = MAPC.arrow;
   path(); x.lineWidth = 17; x.stroke(); head(); x.lineWidth = 6; x.stroke(); x.fill();
   x.strokeStyle = x.fillStyle = '#ffffff'; path(); x.lineWidth = 10; x.stroke(); head(); x.lineWidth = 0.01; x.fill();
   return x.getImageData(0, 0, n, n);
@@ -277,8 +286,8 @@ function tagIcon() {
   // a slim pill (fully round ends), a hairline edge and a soft shadow; the name is fitted into its middle
   const w = 56; const h = 56; const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
   x.shadowColor = dark ? 'rgba(0,0,0,.6)' : 'rgba(40,25,110,.22)'; x.shadowBlur = 6; x.shadowOffsetY = 1.5;
-  x.beginPath(); x.roundRect(4, 3, 48, 48, 24); x.fillStyle = dark ? '#221c3d' : '#ffffff'; x.fill();
-  x.shadowColor = 'transparent'; x.lineWidth = 1.5; x.strokeStyle = dark ? 'rgba(183,156,255,.28)' : 'rgba(29,22,64,.10)'; x.beginPath(); x.roundRect(4.75, 3.75, 46.5, 46.5, 23.25); x.stroke();
+  x.beginPath(); x.roundRect(4, 3, 48, 48, 24); x.fillStyle = MAPC.tag; x.fill();
+  x.shadowColor = 'transparent'; x.lineWidth = 1.5; x.strokeStyle = MAPC.tagEdge; x.beginPath(); x.roundRect(4.75, 3.75, 46.5, 46.5, 23.25); x.stroke();
   return x.getImageData(0, 0, w, h);
 }
 // the arrow at a turn lies on the map: in along the road you're on (b), out along the road you turn into (a, the angle
@@ -298,7 +307,9 @@ function turnsOf(o) {
 for (const l of ['turn-big', 'turn-all', 'turn-arrow-big', 'turn-arrow-all']) map.on('click', l, (e) => { const f = e.features && e.features[0]; if (f) { toast(f.properties.t); log('tap', { b: 'turn' }); } });
 const setSrc = (k, d) => { SRC[k] = d; const s = map.getSource(k); if (s) s.setData(d); if (k === 'turns') setSrc('turnblk', { type: 'FeatureCollection', features: d.blk || [] }); };
 map.on('style.load', layers);
-function restyle() { const d = applyTheme(); if (d !== dark || black !== lite()) { dark = d; black = lite(); map.setStyle(style(dark)); log('theme', { dark, lite: black }); } }
+// day or night, lite, or another theme: drawn afresh (never as a diff, which would drop the layers added here)
+const lookNow = () => JSON.stringify([isDark(), lite(), palette(), palette() === 'system' && PHONE]); let look = lookNow();
+function restyle() { const was = look; look = lookNow(); if (look === was) return; dark = applyTheme(); black = lite(); map.setStyle(style(dark), { diff: false }); showPals(); if (!$('you').hidden) showYou(); log('theme', { dark, lite: black, palette: palette() }); }
 setInterval(restyle, 60000);
 
 /* ---------- where you are ---------- */
@@ -343,9 +354,10 @@ window.fromPhone = (what, d) => {
   else if (what === 'heading') { S.heading = d; if (!(S.me && S.me.spd > 1.5)) meEl.querySelector('.cone').style.transform = `rotate(${d}deg)`; if (S.nav && !(S.nav.pos && S.nav.pos.on) && !(S.me && S.me.spd > 1.5)) navEl.style.transform = `rotate(${d}deg)`; }
   else if (what === 'ride') { if (d.type === 'end') rideEnded(d); else { if (S.ride) { S.ride.metres = d.metres; S.ride.secs = d.secs; } if (!S.meAt || Date.now() - S.meAt > 1500) moved(d); } }
   else if (what === 'insets') { const r = document.documentElement.style; r.setProperty('--top', `${d.top}px`); r.setProperty('--bottom', `${d.bottom}px`); r.setProperty('--kb', `${d.keyboard}px`); localStorage.setItem('maps.insets', JSON.stringify({ top: d.top, bottom: d.bottom })); booted(); }
-  else if (what === 'resume') { loadStreets(); restyle(); checkRide(); showUpdate(); if (!$('settings').hidden) showUpdSet(); }
+  else if (what === 'resume') { loadStreets(); phoneColours(); restyle(); checkRide(); showUpdate(); if (!$('settings').hidden) showUpdSet(); }
   else if (what === 'saver') { if (!!d.on !== SAVER.on) { SAVER.on = !!d.on; SAVER.skip = false; log('battery saver', { on: SAVER.on }); liteNow(); } }
   else if (what === 'perms') showPerms();
+  else if (what === 'colors') { phoneColours(); restyle(); }
   else if (what === 'pip') { S.pip = !!d.on; document.body.classList.toggle('pip', S.pip); log('floating', { on: S.pip, w: innerWidth, h: innerHeight }); pipLayers(); if (S.nav && S.me) setTimeout(() => camera(S.me, true), 300); }
   else if (what === 'open') opened();
 };
@@ -398,6 +410,7 @@ function placeIcon(p, recentOne) {
 const CATICON = { Home: '⌂', Family: '♥', Friends: '☺', Work: '▣', 'Pub & bar': '♪', 'Food & coffee': '☕', Sport: '⚑', 'Parks & outdoors': '❦', 'Culture & gigs': '♫', 'Shops & errands': '◈', 'Stations & travel': 'Ⓡ' };
 const MYLOC = { name: 'My location', kind: 'Me' };
 function openFind(field, saving) {
+  $('you').hidden = true;
   S.field = field || 'to'; if (!saving) S.saving = null; $('to').placeholder = saving ? 'Find a place to save' : S.field === 'stop' ? 'Add a stop' : 'Where to?'; $('find').hidden = false; document.body.classList.add('finding');
   $('find').classList.toggle('stop', S.field === 'stop');
   $('from').value = S.from && S.from.kind !== 'Me' ? S.from.name : ''; $('to').value = S.field === 'stop' ? (S.stops[S.stopAt] ? S.stops[S.stopAt].name : '') : S.to ? S.to.name : '';
@@ -409,7 +422,7 @@ async function opened() {
   if (!d) return;
   log('opened from another app', { coords: Number.isFinite(d.lat), words: !!d.q });
   if (S.nav) { toast('Finish this trip first'); return; }
-  for (const id of ['places', 'place-edit', 'settings', 'pin']) $(id).hidden = true;
+  for (const id of ['places', 'place-edit', 'settings', 'pin', 'you', 'rides']) $(id).hidden = true;
   if (!$('done').hidden) closeDone();
   if (d.go) { shortcut(d.go); return; }
   if (Number.isFinite(d.lat)) {
@@ -576,7 +589,7 @@ let pinAt = null;
 // hold on the map: from the main screen that spot becomes where you're going; with a route up, it can be a stop, the end or the start
 let heldAt = 0;
 function held(ll) {
-  if (Date.now() - heldAt < 1200 || S.nav || S.choose || ['find', 'settings', 'places', 'place-edit', 'done'].some((id) => !$(id).hidden)) return;
+  if (Date.now() - heldAt < 1200 || S.nav || S.choose || S.viewing || ['find', 'settings', 'places', 'place-edit', 'done'].some((id) => !$(id).hidden)) return;
   heldAt = Date.now(); N.buzz('25'); log('long press', { planning: !!S.to });
   const p = { name: 'Dropped pin', kind: 'Pin', lat: ll.lat, lon: ll.lng }; hidePin(); setSrc('sel', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [ll.lng, ll.lat] } }] });
   if (!S.to) { nearName(p).then((n) => { p.name = n; setSrc('sel', empty); S.from = null; S.stops = []; S.to = p; plan(); }); return; }
@@ -600,7 +613,8 @@ const streetW = (w) => ['interpolate', ['exponential', 1.5], ['zoom'], ...[11, 1
 const mix = (a, b, t) => { const h = (c) => { const m = /^#([0-9a-f]{6})$/i.exec(c.trim()); const n = m ? parseInt(m[1], 16) : 0; return [n >> 16, (n >> 8) & 255, n & 255]; }; const x = h(a); const y = h(b); return `#${x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, '0')).join('')}`; };
 const STREETS_OP = ['interpolate', ['linear'], ['zoom'], 11, 0.5, 15, 0.75];
 function streetsFade(on) { for (const id of STREETS) if (map.getLayer(id)) map.setPaintProperty(id, 'line-opacity', id === 'streets' ? (on ? 0.22 : STREETS_OP) : on ? 0.3 : 1); }
-function streetsVis() { for (const id of STREETS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', SET.streets && !S.nav ? 'visible' : 'none'); }
+const streetsOn = () => SET.streets && !S.nav && !S.allRides;
+function streetsVis() { for (const id of STREETS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', streetsOn() ? 'visible' : 'none'); }
 function hideOnMap(id) { if (!map.getLayer('pois')) return; if (!poisFilter) poisFilter = map.getFilter('pois'); map.setFilter('pois', ['all', poisFilter, ['!=', ['id'], id]]); }
 function hidePin() {
   $('pin').hidden = true; pinMk.remove(); setSrc('sel', empty);
@@ -643,6 +657,7 @@ $('pin-save').onclick = () => { hidePin(); editPlace(pinAt, true); };
 $('pin-to').onclick = () => { S.to = pinAt; hidePin(); plan(); };
 $('pin-from').onclick = () => { S.from = pinAt; hidePin(); if (S.to) plan(); else openFind('to'); };
 map.on('click', (e) => {
+  if (S.viewing) return;     // a ride is up: taps are for that
   if (Date.now() - heldAt < 800) return;     // the end of a hold, not a tap
   if (dockIsOpen()) { dockOpen(false); return; }
   if (S.choose) { map.easeTo({ center: e.lngLat, duration: 400 }); return; }
@@ -1176,7 +1191,7 @@ function finished(id, r, nav) {
     if (dt > 0 && dt < 60) { wd += d; wt += dt; if (wt >= 10) { if (wd / wt > 1) moving += wt; wd = 0; wt = 0; } }
   }
   const secs = Math.round(r.started ? (Date.now() - r.started) / 1000 : pts.length > 1 ? (pts[pts.length - 1].t - pts[0].t) / 1000 : 0);
-  S.viewing = false; setSrc('track', { type: 'FeatureCollection', features: pts.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map((p) => [p.lo, p.la]) } }] : [] });
+  hideRide(); setSrc('track', { type: 'FeatureCollection', features: pts.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map((p) => [p.lo, p.la]) } }] : [] });
   let same = null;
   if (nav) {
     const L = nav.first.line; setSrc('plan', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: L } }] }); setSrc('route', empty); setSrc('turns', empty);
@@ -1265,30 +1280,103 @@ function tripRank(list, r) {
   return k === 1 ? `Your fastest of ${all.length} on this trip, ${mmss(Math.min(...o.map((x) => x.secs)) - r.secs)} quicker than before` : `${k === 2 ? '2nd' : k === 3 ? '3rd' : `${k}th`} of ${all.length} on this trip, ${mmss(r.secs - best)} off your best`;
 }
 const dayTime = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const nWay = (list) => { const w = list.filter((r) => walkish(r.mode)).length; const c = list.length - w; const n = (k, one, many) => (k ? `${k} ${k === 1 ? one : many}` : ''); return [n(c, 'ride', 'rides'), n(w, 'walk', 'walks')].filter(Boolean).join(', '); };
+const rideBits = (r, rank) => [dayTime(r.t), fmtKm(r.metres), `${fmtMin(r.secs)}${r.secs < 3600 ? ' min' : ''}`, rank.startsWith('Your fastest') ? 'your fastest' : ''].filter(Boolean).join(' · ');
+function rideRow(list, r, from) {
+  const li = el('li'); const b = el('button'); b.type = 'button'; const rank = tripRank(list, r); const w = el('span', 'hit-words'); w.append(el('b', '', rideTitle(r)), el('small', '', rideBits(r, rank)));
+  const ic = el('span', 'hit-ico'); ic.append(icon(walkish(r.mode) ? 'outdoors' : 'clock')); b.append(ic, w); b.onclick = () => showRide(r, rank, from); li.append(b); return li;
+}
 async function openRides() {
-  $('settings').hidden = true; $('rides').hidden = false; const u = $('rides-list'); u.replaceChildren(el('li', 'hint', 'Getting your rides…'));
+  $('rides').hidden = false; const u = $('rides-list'); u.replaceChildren(el('li', 'hint', 'Getting your rides…'));
   const list = await rideList(true); u.replaceChildren(); log('open', { panel: 'rides', n: list.length });
   for (const r of list) {
-    const li = el('li'); const b = el('button'); b.type = 'button'; const w = el('span', 'hit-words');
-    w.append(el('b', '', rideTitle(r)));
-    const rank = tripRank(list, r); w.append(el('small', '', [dayTime(r.t), fmtKm(r.metres), `${fmtMin(r.secs)} min`, rank.startsWith('Your fastest') ? 'your fastest' : ''].filter(Boolean).join(' · ')));
-    const ic = el('span', 'hit-ico'); ic.append(icon(walkish(r.mode) ? 'outdoors' : 'clock')); b.append(ic, w); b.onclick = () => showRide(r, rank);
-    const g = el('button', 'ride-gpx pill ghost small', 'GPX'); g.type = 'button'; g.setAttribute('aria-label', 'Share this ride as GPX'); g.onclick = () => { log('tap', { b: 'gpx' }); if (N.shareRide) N.shareRide(r.id); };
-    li.className = 'ride-row'; li.append(b, g); u.append(li);
+    const li = rideRow(list, r, () => { $('you').hidden = false; $('rides').hidden = false; });
+    const g = el('button', 'ride-gpx pill ghost small', 'GPX'); g.type = 'button'; g.setAttribute('aria-label', 'Share this ride as GPX'); g.onclick = () => shareGpx(r);
+    li.className = 'ride-row'; li.append(g); u.append(li);
   }
-  if (!list.length) u.append(el('li', 'hint', 'No rides yet. Record one with the red button, or go somewhere with Go.'));
+  if (!list.length) u.append(el('li', 'hint', NORIDES));
 }
-function showRide(r, rank) {
-  $('rides').hidden = true; S.viewing = true; setSrc('track', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: r.line } }] });
-  let w = 180; let s = 90; let e = -180; let n = -90; for (const [x, y] of r.line) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); }
-  map.fitBounds([[w, s], [e, n]], { padding: { top: 90, bottom: 200, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 });
-  toast(`${dayTime(r.t)} · ${fmtKm(r.metres)} in ${fmtMin(r.secs)} min${rank ? `. ${rank}` : ''}`, 6000); log('ride shown', {});
+const NORIDES = 'No rides yet. Record one with the red button, or go somewhere with Go.';
+function shareGpx(r) { log('tap', { b: 'gpx' }); if (N.shareRide) N.shareRide(r.id); }
+/* a ride on the map, or all of them, with a card at the bottom in place of the dock. `from` puts back what you came from. */
+const lineOf = (r) => ({ type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: r.line } });
+function boxOf(list) { let w = 180; let s = 90; let e = -180; let n = -90; for (const r of list) for (const [x, y] of r.line) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); } return [[w, s], [e, n]]; }
+function viewOn(title, sub, list, from) {
+  for (const id of ['you', 'rides']) $(id).hidden = true; S.viewing = true; S.viewFrom = from; S.follow = false; $('locate').classList.remove('follow'); document.body.classList.add('viewing');
+  $('vw-title').textContent = title; $('vw-sub').textContent = sub; $('viewing').hidden = false; streetsVis();
+  map.fitBounds(boxOf(list), { padding: { top: 90, bottom: 150, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 });
 }
-function hideRide() { S.viewing = false; setSrc('track', empty); }
+function showRide(r, rank, from) {
+  hideRide(); setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = false; $('vw-gpx').onclick = () => shareGpx(r);
+  viewOn(rideTitle(r), `${rideBits(r, '')}${rank ? `. ${rank}` : ''}`, [r], from); log('ride shown', {});
+}
+function showRides(list, what, from) {
+  hideRide(); S.allRides = list; setSrc('rides', { type: 'FeatureCollection', features: list.map(lineOf) }); $('vw-gpx').hidden = true;
+  viewOn(nWay(list), `${what}. Tap one to see it`, list, from); log('rides shown', { n: list.length });
+}
+map.on('click', 'rides-hit', (e) => {
+  const list = S.allRides; const r = list && e.features[0] && list.find((x) => x.id === e.features[0].properties.id); if (!r) return;
+  const [what, from] = [$('vw-sub').textContent.replace(/\. Tap.*/, ''), S.viewFrom]; showRide(r, tripRank(RIDES || list, r), () => showRides(list, what, from));
+});
+function hideRide() { S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
+function viewBack() { const f = S.viewFrom; hideRide(); if (f) f(); }
+$('vw-x').onclick = viewBack;
 $('rides-open').onclick = openRides;
 $('rides-back').onclick = () => { $('rides').hidden = true; };
 
-/* ---------- the dock, swiped up: where you might be going, round trips, recent rides ---------- */
+/* ---------- you: how far you've been, your rides and your saved places ---------- */
+const SPANS = { week: 'This week', month: 'This month', year: 'This year', all: 'All time' };
+const mon = (d, o) => d.toLocaleDateString('en-GB', { month: 'short', ...o });
+// a span cut into bars: [from, to, name], with the times in ms
+function barsOf(span, list) {
+  const n = new Date(); const y = n.getFullYear(); const m = n.getMonth(); const out = []; const add = (a, b, name) => out.push([+a, +b, name]);
+  if (span === 'week') { const d = n.getDate() - ((n.getDay() + 6) % 7); for (let i = 0; i < 7; i++) { const a = new Date(y, m, d + i); add(a, new Date(y, m, d + i + 1), a.toLocaleDateString('en-GB', { weekday: 'short' })); } }
+  else if (span === 'month') { const k = new Date(y, m + 1, 0).getDate(); for (let i = 1; i <= k; i++) { const a = new Date(y, m, i); add(a, new Date(y, m, i + 1), `${i} ${mon(a)}`); } }
+  else if (span === 'year') for (let i = 0; i < 12; i++) { const a = new Date(y, i, 1); add(a, new Date(y, i + 1, 1), mon(a)); }
+  else {
+    const f = new Date(Math.min(...list.map((r) => r.t))); const k = (y - f.getFullYear()) * 12 + m - f.getMonth();
+    if (k < 24) for (let i = 0; i <= k; i++) { const a = new Date(f.getFullYear(), f.getMonth() + i, 1); add(a, new Date(f.getFullYear(), f.getMonth() + i + 1, 1), mon(a, { year: 'numeric' })); }
+    else for (let i = f.getFullYear(); i <= y; i++) add(new Date(i, 0, 1), new Date(i + 1, 0, 1), String(i));
+  }
+  return out;
+}
+const sumOf = (list, k) => list.reduce((a, r) => a + r[k], 0);
+const kmOf = (m) => { const k = m / 1000; return k < 100 ? k.toFixed(1) : Math.round(k).toLocaleString('en-GB'); };
+function openYou() { hidePin(); dockOpen(false); $('you').hidden = false; $('you').querySelector('.you-body').scrollTop = 0; log('open', { panel: 'you' }); showYou(); }
+async function showYou() {
+  const all = await rideList(true); const from = () => { $('you').hidden = false; };
+  $('you-stats').hidden = !all.length; $('rides-open').hidden = !all.length;
+  $('you-rides').replaceChildren(...(all.length ? all.slice(0, 3).map((r) => rideRow(all, r, from)) : [el('li', 'hint', NORIDES)]));
+  $('you-places').replaceChildren(...(S.saved.length ? [...S.saved].sort(order).slice(0, 4).map(placeRow) : [el('li', 'hint', 'Home, work and anywhere else you go a lot.')])); $('saved-open').textContent = S.saved.length ? 'See all' : 'Add';
+  if (!all.length) return;
+  for (const b of $('you-span').children) b.classList.toggle('on', b.dataset.v === SET.span);
+  const bars = barsOf(SET.span, all); const list = all.filter((r) => r.t >= bars[0][0] && r.t < bars[bars.length - 1][1]);
+  $('you-km').textContent = kmOf(sumOf(list, 'metres')); $('you-n').textContent = nWay(list) || 'No rides';
+  const box = $('you-bars'); const cap = $('you-cap'); const got = bars.map(([a, b, name]) => { const l = list.filter((r) => r.t >= a && r.t < b); return { name, l, m: sumOf(l, 'metres') }; }); const top = Math.max(1, ...got.map((g) => g.m));
+  const ends = () => { for (const x of box.children) x.classList.remove('off'); cap.replaceChildren(el('span', '', got[0].name), el('span', '', got[got.length - 1].name)); };
+  let at = -1; box.hidden = got.length < 2 || !list.length; box.setAttribute('aria-label', `Distance: ${got.filter((g) => g.m).map((g) => `${g.name} ${fmtKm(g.m)}`).join(', ')}`);
+  box.replaceChildren(...got.map((g, i) => {
+    const d = el('div'); const b = el('i'); b.style.height = g.m ? `max(3px, ${(100 * g.m) / top}%)` : '0'; d.append(b);
+    d.onclick = () => { if (at === i) { at = -1; ends(); return; } at = i; [...box.children].forEach((x, k) => x.classList.toggle('off', k !== i)); cap.replaceChildren(el('span', '', g.name), el('span', '', g.m ? `${fmtKm(g.m)}, ${nWay(g.l)}` : 'Nothing')); };
+    return d;
+  })); ends();
+  const far = Math.max(0, ...list.map((r) => r.metres)); const days = new Set(list.map((r) => new Date(r.t).toDateString())).size; const secs = sumOf(list, 'secs');
+  $('you-tiles').replaceChildren(...[[secs < 3600 ? `${Math.round(secs / 60)}` : `${Math.round(secs / 360) / 10}`, secs < 3600 ? 'minutes' : 'hours'], [kmOf(far), 'longest, km'], [days, days === 1 ? 'day out' : 'days out']].map(([b, t]) => { const d = el('div'); d.append(el('b', '', String(b)), el('small', '', t)); return d; }));
+  $('you-map').hidden = !list.length; if (!list.length) return;
+  $('you-map-text').textContent = list.length === 1 ? 'See it on the map' : `See all ${list.length} on the map`; $('you-map').onclick = () => showRides(list, SPANS[SET.span], from); drawRides(list);
+}
+// the shape of everywhere you've been, as a picture (the real map is a tap away)
+function drawRides(list) {
+  const c = $('you-map').querySelector('canvas'); const r = c.getBoundingClientRect(); const k = devicePixelRatio || 1; c.width = r.width * k; c.height = r.height * k; if (!r.width) return;
+  const [[w, s], [e, n]] = boxOf(list); const sq = Math.cos((((s + n) / 2) * Math.PI) / 180); const pad = 18 * k; const z = Math.min((c.width - pad * 2) / Math.max(1e-5, (e - w) * sq), (c.height - pad * 2) / Math.max(1e-5, n - s));
+  const x = c.getContext('2d'); x.strokeStyle = cssv('--accent'); x.lineWidth = 2 * k; x.lineJoin = x.lineCap = 'round'; x.globalAlpha = list.length > 5 ? 0.55 : 0.9;
+  for (const q of list) { x.beginPath(); q.line.forEach(([lo, la], i) => { const p = [c.width / 2 + (lo - (w + e) / 2) * sq * z, c.height / 2 - (la - (s + n) / 2) * z]; if (i) x.lineTo(...p); else x.moveTo(...p); }); x.stroke(); }
+}
+$('you-open').onclick = openYou;
+$('you-back').onclick = () => { $('you').hidden = true; };
+for (const b of $('you-span').children) b.onclick = () => { SET.span = b.dataset.v; save(); showYou(); };
+
+/* ---------- the dock, swiped up: where you might be going, round trips, your saved places ---------- */
 const dockIsOpen = () => document.body.classList.contains('dock-open');
 // the list under the search bar opens by growing (the dock is pinned at the bottom, so it rises), and follows your finger
 let dockEndT = 0;
@@ -1307,18 +1395,12 @@ function dockOpen(on) {
 }
 function fillMore() {
   $('loop-sub').textContent = `Back where you started · ${{ fixie: 'Bike', ebike: 'E-bike', walk: 'Walking' }[SET.mode]}, ${STYLE[SET.goal].toLowerCase()}`;
-  const row = (ic, title, sub, fn, cls) => { const li = el('li'); const b = el('button'); b.type = 'button'; const i = el('span', `hit-ico ${cls || ''}`); i.append(icon(ic)); const w = el('span', 'hit-words'); w.append(el('b', '', title), el('small', '', sub)); b.append(i, w); b.onclick = fn; li.append(b); return li; };
-  rideList(true).then((list) => {
-    $('rr-sec').hidden = !list.length; if (!list.length) return;
-    $('rr-list').replaceChildren(...list.slice(0, 3).map((r) => { const rank = tripRank(list, r); return row(walkish(r.mode) ? 'outdoors' : 'clock', rideTitle(r), [dayTime(r.t), fmtKm(r.metres), `${fmtMin(r.secs)} min`, rank.startsWith('Your fastest') ? 'your fastest' : ''].filter(Boolean).join(' · '), () => { dockOpen(false); showRide(r, rank); }); }));
-  });
 }
 for (const b of $('loop-mins').children) b.onclick = () => {
   const a = start(); if (!a) { toast('Waiting for your location'); N.ask(); return; }
   const m = Number(b.dataset.m); log('tap', { b: 'round trip', mins: m }); dockOpen(false);
   S.from = null; S.stops = []; S.to = { name: `Round trip, ${b.textContent}`, kind: 'Loop', lat: a.lat, lon: a.lon, loop: m }; plan();
 };
-$('rr-all').onclick = () => { dockOpen(false); openRides(); };
 $('more-places').onclick = () => { dockOpen(false); openPlaces(); };
 $('dock-grip').onclick = () => dockOpen(!dockIsOpen());
 (() => {
@@ -1360,17 +1442,17 @@ function quick() {
   dockSize();
 }
 const order = (a, b) => (['home', 'work'].indexOf(a.cat) + 1 || 9) - (['home', 'work'].indexOf(b.cat) + 1 || 9) || a.name.localeCompare(b.name);
+function placeRow(p) {
+  const li = el('li'); const b = el('button'); b.type = 'button'; const w = el('span', 'hit-words'); w.append(el('b', '', p.name), el('small', '', p.detail || 'No category'));
+  b.append(placeIcon(p), w); b.onclick = () => editPlace(p, false); li.append(b); return li;
+}
 function openPlaces() {
   closeFind(); $('places').hidden = false; const u = $('places-list'); u.replaceChildren(); log('open', { panel: 'places', n: S.saved.length });
-  for (const p of [...S.saved].sort(order)) {
-    const li = el('li'); const b = el('button'); b.type = 'button';
-    const w = el('span', 'hit-words'); w.append(el('b', '', p.name)); w.append(el('small', '', [p.detail || 'No category', p.app ? 'added here' : ''].filter(Boolean).join(' · ')));
-    b.append(placeIcon(p), w); b.onclick = () => editPlace(p, false); li.append(b); u.append(li);
-  }
+  for (const p of [...S.saved].sort(order)) u.append(placeRow(p));
   if (!S.saved.length) u.append(el('li', 'hint', 'Nothing saved yet. Tap Add, or the star when you plan a trip.'));
 }
 $('places-back').onclick = () => { $('places').hidden = true; };
-$('saved-open').onclick = () => { $('settings').hidden = true; openPlaces(); };
+$('saved-open').onclick = () => { if (S.saved.length) openPlaces(); else $('places-add').click(); };
 $('places-add').onclick = () => { S.saving = {}; $('places').hidden = true; openFind('to', true); $('find').classList.add('saving'); };
 let editing = null; let peCat = '';
 function editPlace(p, isNew) {
@@ -1385,7 +1467,7 @@ function editPlace(p, isNew) {
   if (isNew && !$('pe-name').value) setTimeout(() => $('pe-name').focus(), 80);
 }
 function closeEdit() { $('place-edit').hidden = true; editing = null; document.activeElement.blur(); }
-function savedChanged() { quick(); if (!$('places').hidden) openPlaces(); if (S.to && !$('sheet').hidden) showTrip(start() || S.to, S.to); }
+function savedChanged() { quick(); if (!$('places').hidden) openPlaces(); if (!$('you').hidden) showYou(); if (S.to && !$('sheet').hidden) showTrip(start() || S.to, S.to); }
 $('pe-back').onclick = closeEdit;
 $('pe-save').onclick = () => {
   const name = $('pe-name').value.trim(); if (!name) { toast('Give it a name'); $('pe-name').focus(); return; }
@@ -1400,11 +1482,20 @@ $('pe-del').onclick = () => {
   if (String(p.key).startsWith('a:')) delete E.added[p.key.slice(2)]; else if (!E.hidden.includes(p.key)) E.hidden.push(p.key);
   EDITS.put(E); S.saved = applyEdits(S.saved); log('place removed', {}); closeEdit(); savedChanged(); toast(`Removed ${p.name}`);
 };
-$('pe-go').onclick = () => { const { p } = editing; closeEdit(); $('places').hidden = true; $('settings').hidden = true; S.from = null; S.stops = []; S.to = p; plan(); };
+$('pe-go').onclick = () => { const { p } = editing; closeEdit(); for (const id of ['places', 'you']) $(id).hidden = true; S.from = null; S.stops = []; S.to = p; plan(); };
 
 /* ---------- settings ---------- */
 $('gear').onclick = () => { $('settings').hidden = false; for (const b of $('theme').children) b.classList.toggle('on', b.dataset.t === SET.theme); for (const k of ['lite', 'voice', 'buzz', 'oneway', 'd3', 'streets', 'float']) $(k).checked = SET[k]; showPerms(); showSegs(); showData(); showUpdSet();
-  $('saved-text').textContent = `${S.saved.length} place${S.saved.length === 1 ? '' : 's'}`; $('recent-text').textContent = `${recent.get().length} kept on this phone`; log('open', { panel: 'settings' }); };
+  showPals(); $('recent-text').textContent = `${recent.get().length} kept on this phone`; log('open', { panel: 'settings' }); };
+// the Colours picker: a circle of each theme's background and main colour
+function showPals() {
+  const now = palette(); $('pal-text').textContent = now === 'system' ? "From your phone's wallpaper and style" : '';
+  $('pals').replaceChildren(...Object.entries(THEMES).filter(([id]) => id !== 'system' || PHONE).map(([id, t]) => {
+    const b = el('button', id === now ? 'on' : ''); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(id === now)); const { vars, map: m } = themeFor(id, isDark(), false, PHONE); const i = el('i');
+    i.style.background = id === 'gradient' ? 'linear-gradient(120deg, #6a43ff, #a35cff 55%, #ff6a3d)' : `linear-gradient(135deg, ${m.bg} 50%, ${vars['--accent']} 50%)`;
+    b.append(i, el('span', '', t.name)); b.onclick = () => { SET.palette = id; save(); log('setting', { palette: id }); restyle(); }; return b;
+  }));
+}
 const SEGS = { hills: 'hills', night: 'night' };
 function showSegs() { for (const k of Object.keys(SEGS)) for (const b of $(k).children) b.classList.toggle('on', String(SET[k]) === b.dataset.v); }
 for (const k of Object.keys(SEGS)) for (const b of $(k).children) b.onclick = () => { SET[k] = k === 'extra' ? Number(b.dataset.v) : b.dataset.v; save(); showSegs(); log('setting', { [k]: SET[k] }); if (S.to && !$('sheet').hidden) plan(); };
@@ -1519,7 +1610,7 @@ function showHelp() { $('help').hidden = false; }
 function closeHelp() { $('help').hidden = true; localStorage.setItem(HELPKEY, '1'); log('basics', { seen: true }); }
 function firstHelp() { if (DATA.have && !localStorage.getItem(HELPKEY) && !S.to && !S.ride && !S.nav && !S.viewing && $('find').hidden) showHelp(); }
 $('help-ok').onclick = closeHelp;
-$('help-open').onclick = () => { $('settings').hidden = true; showHelp(); };
+$('help-open').onclick = () => { $('settings').hidden = true; $('you').hidden = true; showHelp(); };
 /* updates: the app updates itself from the project's releases when you leave it (never during a ride). It needs a one-off permission first. */
 function upd() { try { return N.updates ? JSON.parse(N.updates()) : null; } catch { return null; } }
 async function showUpdate() {
@@ -1569,10 +1660,11 @@ app.back = () => {
   if (!$('places').hidden) { $('places').hidden = true; return true; }
   if (!$('help').hidden) { closeHelp(); return true; }
   if (!$('rides').hidden) { $('rides').hidden = true; return true; }
-  if (dockIsOpen()) { dockOpen(false); return true; }
-  if (S.viewing) { hideRide(); return true; }
-  if (S.choose) { $('choosing-x').click(); return true; }
   if (!$('settings').hidden) { $('settings').hidden = true; return true; }
+  if (!$('you').hidden) { $('you').hidden = true; return true; }
+  if (dockIsOpen()) { dockOpen(false); return true; }
+  if (S.viewing) { viewBack(); return true; }
+  if (S.choose) { $('choosing-x').click(); return true; }
   if (S.nav && navOpen()) { navMore(false); return true; }
   if (!$('find').hidden) { $('find-back').click(); return true; }
   if (!$('pin').hidden) { hidePin(); return true; }

@@ -16,20 +16,19 @@
 
 <!-- the dock: search and quick places, at the bottom where your thumb is -->
 <section id="dock" class="glass dock">
-  <div id="dock-grip" class="dock-grip" role="button" tabindex="0" aria-label="More: round trips, your rides, saved places"><i></i></div>
+  <div id="dock-grip" class="dock-grip" role="button" tabindex="0" aria-label="More: round trips, saved places"><i></i></div>
   <div class="dock-row">
     <button type="button" id="where" class="search"><svg class="ic"><use href="#i-search"/></svg><span id="where-text">Where to?</span></button>
-    <button type="button" id="gear" class="round flat" aria-label="Settings"><svg class="ic"><use href="#i-tune"/></svg></button>
+    <button type="button" id="you-open" class="round flat" aria-label="You: rides, stats, saved places and settings"><svg class="ic"><use href="#i-you"/></svg></button>
   </div>
   <nav id="quick" class="quick" aria-label="Quick places"></nav>
   <div id="more" class="more" hidden>
     <section class="more-sec"><h3>Round trip from here</h3><p class="more-sub" id="loop-sub">Back where you started, in about</p>
       <div class="row chips loop-mins" id="loop-mins"><button type="button" data-m="30">30 min</button><button type="button" data-m="45">45 min</button><button type="button" data-m="60">1 hr</button><button type="button" data-m="90">1½ hr</button></div></section>
-    <section class="more-sec" id="rr-sec" hidden><h3>Recent rides<button type="button" id="rr-all" class="more-link">See all</button></h3><ul id="rr-list" class="plist"></ul></section>
     <section class="more-sec"><button type="button" id="more-places" class="pill ghost wide">Your saved places</button></section>
   </div>
 </section>
-<svg class="sprite" aria-hidden="true"><symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol><symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></symbol><symbol id="i-work" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7M3 12.5h18"/></symbol><symbol id="i-family" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.5-9-9.3A4.7 4.7 0 0 1 12 7.6a4.7 4.7 0 0 1 9 3.1C19.5 15.5 12 20 12 20Z"/></symbol><symbol id="i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M15.5 4.8a3.4 3.4 0 0 1 0 6.4M18 14.3a6.2 6.2 0 0 1 3.2 5.7"/></symbol><symbol id="i-pub" viewBox="0 0 24 24"><path d="M6 9h10v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9Z"/><path d="M16 11.5h1.8a2.2 2.2 0 0 1 2.2 2.2v1.6a2.2 2.2 0 0 1-2.2 2.2H16"/><path d="M5.5 9a2.8 2.8 0 0 1 3-4.2 3 3 0 0 1 5.2-.3A2.6 2.6 0 0 1 16.5 9"/></symbol><symbol id="i-food" viewBox="0 0 24 24"><path d="M4 10h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6v-4Z"/><path d="M17 11.5h1.3a2.5 2.5 0 0 1 0 5H16.6M8 3.5v3M12.5 3.5v3"/></symbol><symbol id="i-sport" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6c3.3 3.3 3.3 8.7 0 12M18 6c-3.3 3.3-3.3 8.7 0 12"/></symbol><symbol id="i-outdoors" viewBox="0 0 24 24"><path d="M12 21v-5"/><path d="M12 3 6.5 10.5h3L5 16h14l-4.5-5.5h3L12 3Z"/></symbol><symbol id="i-culture" viewBox="0 0 24 24"><path d="M3 7.5h18v3a2 2 0 0 0 0 3v3H3v-3a2 2 0 0 0 0-3v-3Z"/><path d="M14 7.5v9" stroke-dasharray="2 2.2"/></symbol><symbol id="i-shops" viewBox="0 0 24 24"><path d="M5 8.5h14l-1 12H6l-1-12Z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/></symbol><symbol id="i-travel" viewBox="0 0 24 24"><rect x="5.5" y="3" width="13" height="14" rx="3"/><path d="M5.5 10.5h13M8.5 21l2-4M15.5 21l-2-4"/><path d="M9 13.8h.01M15 13.8h.01" stroke-width="3"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="i-street" viewBox="0 0 24 24"><path d="M7 21 10 3M17 21 14 3M12 6.5v1.5M12 11v2M12 16v2"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol><symbol id="i-area" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2-6-2Z"/><path d="M9 4.5v13M15 6.5v13"/></symbol><symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5"/></symbol><symbol id="i-locate" viewBox="0 0 24 24"><path d="M3.5 11 20.5 3.5 13 20.5l-1.9-7.6L3.5 11Z"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5M3 16.5l9 5 9-5"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M7.5 4v16M7.5 4 4 7.5M7.5 4 11 7.5M16.5 20V4m0 16L13 16.5m3.5 3.5 3.5-3.5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-other" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="3"/></symbol></svg>
+<svg class="sprite" aria-hidden="true"><symbol id="i-grip" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></symbol><symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></symbol><symbol id="i-work" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M8.5 7V5.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V7M3 12.5h18"/></symbol><symbol id="i-family" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.5-9-9.3A4.7 4.7 0 0 1 12 7.6a4.7 4.7 0 0 1 9 3.1C19.5 15.5 12 20 12 20Z"/></symbol><symbol id="i-friends" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20a6.2 6.2 0 0 1 12.4 0"/><path d="M15.5 4.8a3.4 3.4 0 0 1 0 6.4M18 14.3a6.2 6.2 0 0 1 3.2 5.7"/></symbol><symbol id="i-pub" viewBox="0 0 24 24"><path d="M6 9h10v10a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V9Z"/><path d="M16 11.5h1.8a2.2 2.2 0 0 1 2.2 2.2v1.6a2.2 2.2 0 0 1-2.2 2.2H16"/><path d="M5.5 9a2.8 2.8 0 0 1 3-4.2 3 3 0 0 1 5.2-.3A2.6 2.6 0 0 1 16.5 9"/></symbol><symbol id="i-food" viewBox="0 0 24 24"><path d="M4 10h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6v-4Z"/><path d="M17 11.5h1.3a2.5 2.5 0 0 1 0 5H16.6M8 3.5v3M12.5 3.5v3"/></symbol><symbol id="i-sport" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17M3.5 12h17M6 6c3.3 3.3 3.3 8.7 0 12M18 6c-3.3 3.3-3.3 8.7 0 12"/></symbol><symbol id="i-outdoors" viewBox="0 0 24 24"><path d="M12 21v-5"/><path d="M12 3 6.5 10.5h3L5 16h14l-4.5-5.5h3L12 3Z"/></symbol><symbol id="i-culture" viewBox="0 0 24 24"><path d="M3 7.5h18v3a2 2 0 0 0 0 3v3H3v-3a2 2 0 0 0 0-3v-3Z"/><path d="M14 7.5v9" stroke-dasharray="2 2.2"/></symbol><symbol id="i-shops" viewBox="0 0 24 24"><path d="M5 8.5h14l-1 12H6l-1-12Z"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/></symbol><symbol id="i-travel" viewBox="0 0 24 24"><rect x="5.5" y="3" width="13" height="14" rx="3"/><path d="M5.5 10.5h13M8.5 21l2-4M15.5 21l-2-4"/><path d="M9 13.8h.01M15 13.8h.01" stroke-width="3"/></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></symbol><symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9L12 3.5Z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol><symbol id="i-street" viewBox="0 0 24 24"><path d="M7 21 10 3M17 21 14 3M12 6.5v1.5M12 11v2M12 16v2"/></symbol><symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol><symbol id="i-area" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2-6-2Z"/><path d="M9 4.5v13M15 6.5v13"/></symbol><symbol id="i-you" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.800-6 7.500-6s6.700 2 7.500 6"/></symbol><symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="8"/><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5"/></symbol><symbol id="i-locate" viewBox="0 0 24 24"><path d="M3.5 11 20.5 3.5 13 20.5l-1.9-7.6L3.5 11Z"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12.5 9 5 9-5M3 16.5l9 5 9-5"/></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-swap" viewBox="0 0 24 24"><path d="M7.5 4v16M7.5 4 4 7.5M7.5 4 11 7.5M16.5 20V4m0 16L13 16.5m3.5 3.5 3.5-3.5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-other" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="3"/></symbol></svg>
 <div id="rec" class="glass pill" hidden><i class="dot-live"></i><span id="rec-text">REC</span><button type="button" id="rec-stop">Stop</button></div>
 <button type="button" id="update" class="pill go" hidden>New version of maps · tap to install</button>
 
@@ -136,10 +135,30 @@
   <div class="row"><button type="button" id="done-send" class="pill go big">Save</button><button type="button" id="done-skip" class="pill ghost">Skip</button></div>
 </section>
 
+<!-- you: where you've been (rides, how far, all of them on a map) and your saved places; Settings is behind the button at the top -->
+<section id="you" class="panel" hidden>
+  <div class="find-head"><button type="button" id="you-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title">You</h2><button type="button" id="gear" class="round flat" aria-label="Settings"><svg class="ic"><use href="#i-tune"/></svg></button></div>
+  <div class="you-body">
+    <div id="you-stats" hidden>
+      <div class="seg wide" id="you-span"><button type="button" data-v="week">Week</button><button type="button" data-v="month">Month</button><button type="button" data-v="year">Year</button><button type="button" data-v="all">All</button></div>
+      <p class="you-total"><b id="you-km"></b> km <span id="you-n"></span></p>
+      <div class="bars" id="you-bars" role="img"></div>
+      <p class="bars-cap" id="you-cap"></p>
+      <div class="stats" id="you-tiles"></div>
+      <button type="button" id="you-map" class="you-map"><canvas aria-hidden="true"></canvas><span id="you-map-text"></span></button>
+    </div>
+    <section class="more-sec"><h3>Rides<button type="button" id="rides-open" class="more-link">See all</button></h3><ul id="you-rides" class="plist"></ul></section>
+    <section class="more-sec"><h3>Saved places<button type="button" id="saved-open" class="more-link">See all</button></h3><ul id="you-places" class="plist"></ul></section>
+  </div>
+</section>
+
 <!-- settings -->
 <section id="settings" class="panel" hidden>
   <div class="find-head"><button type="button" id="set-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title">Settings</h2></div>
   <div class="set-list">
+    <p class="sec">Look</p>
+    <div class="set"><span>Day or night<small>Auto: with the sun</small></span><div class="seg" id="theme"><button type="button" data-t="auto">Auto</button><button type="button" data-t="dark">Night</button><button type="button" data-t="light">Day</button></div></div>
+    <div class="set col"><span>Colours<small id="pal-text"></small></span><div class="pals" id="pals" role="radiogroup" aria-label="Colours"></div></div>
     <p class="sec">Routes</p>
     <div class="set"><span>Hills<small>Avoid: a longer way round to skip a climb</small></span><div class="seg" id="hills"><button type="button" data-v="normal">Usual</button><button type="button" data-v="avoid">Avoid</button></div></div>
     <div class="set"><span>Lit streets<small>Keep to streetlights and out of dark parks. Auto: after sunset</small></span><div class="seg" id="night"><button type="button" data-v="auto">Auto</button><button type="button" data-v="on">Always</button><button type="button" data-v="off">Never</button></div></div>
@@ -151,12 +170,9 @@
     <label class="set"><span>Floating map<small>While guiding, swipe home and the map carries on in a small window</small></span><input type="checkbox" id="float"></label>
     <label class="set"><span>Lite mode<small>Saves battery: true black screen, as dim as it goes after dark (a little brighter for each turn), GPS every few seconds, flat map. Comes on by itself with battery saver</small></span><input type="checkbox" id="lite"></label>
     <p class="sec">Map</p>
-    <div class="set"><span>Look</span><div class="seg" id="theme"><button type="button" data-t="auto">Auto</button><button type="button" data-t="dark">Night</button><button type="button" data-t="light">Day</button></div></div>
     <label class="set"><span>Show your streets<small>Everywhere you've ridden or walked</small></span><input type="checkbox" id="streets"></label>
     <div class="set"><span>Map data<small id="data-text"></small></span><button type="button" id="data-get" class="pill ghost">Check</button></div>
-    <p class="sec">Places</p>
-    <div class="set"><span>Your rides<small>Recorded in the app, with your best times</small></span><button type="button" id="rides-open" class="pill ghost">Open</button></div>
-    <div class="set"><span>Saved places<small id="saved-text"></small></span><button type="button" id="saved-open" class="pill ghost">Edit</button></div>
+    <p class="sec">Search</p>
     <div class="set"><span>Recent searches<small id="recent-text"></small></span><button type="button" id="recent-clear" class="pill ghost">Clear</button></div>
     <p class="sec">Phone</p>
     <div class="set"><span>Basics<small>What the buttons and swipes do</small></span><button type="button" id="help-open" class="pill ghost">Show</button></div>
@@ -168,6 +184,8 @@
 </section>
 
 <div id="pin" class="glass pin-pop" hidden><div class="pin-head"><div><b id="pin-name">Dropped pin</b><small id="pin-sub"></small></div><button type="button" id="pin-x" class="round flat" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div><div class="row"><button type="button" id="pin-stop" class="pill go" hidden>Add stop</button><button type="button" id="pin-to" class="pill go">Go here</button><button type="button" id="pin-from" class="pill ghost">From here</button><button type="button" id="pin-save" class="pill ghost">Save</button></div></div>
+<!-- a ride, or all of them, on the map -->
+<div id="viewing" class="glass pin-pop viewing" hidden><div class="pin-head"><div><b id="vw-title"></b><small id="vw-sub"></small></div><button type="button" id="vw-gpx" class="pill ghost small">GPX</button><button type="button" id="vw-x" class="round flat" aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div></div>
 <div id="crosshair" hidden><i></i></div>
 <section id="nope-card" class="glass choose-card nope-card" hidden>
   <small>None of these</small>
@@ -217,10 +235,10 @@
     <ul>
       <li><svg class="ic"><use href="#i-search"/></svg><span><b>Search</b> or hold the map to go to that spot</span></li>
       <li><svg class="ic side"><use href="#i-swap"/></svg><span><b>Swipe the cards</b> to compare routes. Tap Usual to prefer new streets or parks</span></li>
-      <li><svg class="ic"><use href="#i-grip"/></svg><span><b>Swipe up</b> from the search bar for round trips and recent rides</span></li>
+      <li><svg class="ic"><use href="#i-grip"/></svg><span><b>Swipe up</b> from the search bar for round trips</span></li>
       <li><i class="help-rec"></i><span><b>Record</b> without a route. Trips you start with Go record themselves</span></li>
       <li><svg class="ic"><use href="#i-layers"/></svg><span><b>Your streets</b> shows or hides everywhere you've recorded</span></li>
-      <li><svg class="ic"><use href="#i-tune"/></svg><span><b>Settings</b> for hills, lit streets and voice</span></li>
+      <li><svg class="ic"><use href="#i-you"/></svg><span><b>You</b> has your rides, stats, saved places and settings</span></li>
     </ul>
     <button type="button" id="help-ok" class="pill go big">Got it</button>
   </div>
@@ -231,6 +249,7 @@
 <script src="/vendor/pmtiles.js"></script>
 <script src="/vendor/basemaps.js"></script>
 <script src="/region.js"></script>
+<script src="theme.js"></script>
 <script src="maps.js"></script>
 </body>
 </html>

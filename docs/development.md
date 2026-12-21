@@ -99,6 +99,8 @@ To see the page's console and inspect it, open `chrome://inspect` in Chrome on t
 | | |
 |---|---|
 | The map style | `style()` in `web/maps.js`, built on the Protomaps basemap layers, then restyled |
+| Colours, for the page and the map | `web/theme.js`: add a line to `THEMES` with a name, a hue (0 to 360, OKLCH) and a chroma, and it shows up in Settings |
+| Rides, stats, all rides on the map | `showYou()` and `showRides()` in `web/maps.js` |
 | Planning, options, turns | `plan1()`, `steps()` in `web/offline.js` |
 | Round trips | `loop()` in `web/offline.js` |
 | Search | `find()` in `web/offline.js`, and the index in `pipeline/places.py` |

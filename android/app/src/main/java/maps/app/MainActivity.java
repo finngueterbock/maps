@@ -252,6 +252,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     }
     @Override public void onAccuracyChanged(Sensor s, int a) { }
 
+    /** The phone's colours changed (a new wallpaper or style): the page picks them up without starting again, so a trip carries on. */
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) { super.onConfigurationChanged(c); push("colors", "{}"); }
+
     private void push(String what, String json) {
         if (web == null) return;
         runOnUiThread(() -> web.evaluateJavascript("window.fromPhone&&fromPhone('" + what + "'," + json + ")", null));
@@ -325,6 +328,21 @@ public class MainActivity extends Activity implements SensorEventListener {
             runOnUiThread(() -> { WindowManager.LayoutParams p = getWindow().getAttributes(); p.screenBrightness = level < 0 ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE : Math.min(1f, level); getWindow().setAttributes(p); });
         }
         @JavascriptInterface public boolean saver() { return getSystemService(PowerManager.class).isPowerSaveMode(); }
+        /** The phone's Material You colours: the main one, a second accent and the greys, from light (0) to dark (1000). */
+        @JavascriptInterface public String colors() {
+            JSONObject o = new JSONObject(); String[][] sets = {{"a1", "accent1"}, {"a3", "accent3"}, {"n1", "neutral1"}, {"n2", "neutral2"}};
+            try {
+                for (String[] s : sets) {
+                    JSONObject t = new JSONObject();
+                    for (int k : new int[]{0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000}) {
+                        int id = getResources().getIdentifier("system_" + s[1] + "_" + k, "color", "android");
+                        t.put(String.valueOf(k), String.format(Locale.ROOT, "#%06x", getColor(id) & 0xffffff));
+                    }
+                    o.put(s[0], t);
+                }
+            } catch (Exception e) { Store.log(MainActivity.this, "app", "no system colours", Store.err(e)); return "null"; }
+            return o.toString();
+        }
         @JavascriptInterface public void bars(boolean light) {
             runOnUiThread(() -> getWindow().getInsetsController().setSystemBarsAppearance(light ? android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS : 0,
                 android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS));
