@@ -1,4 +1,4 @@
-# Checks every push and pull request end to end on a small region (Liechtenstein): builds its data and tiles, runs the
+# Checks every push and pull request end to end on two small regions (Liechtenstein and Monaco): builds their data and tiles, runs the
 # router in Node, runs the page in a headless phone-sized browser, and builds the app.
 name: Check
 
@@ -32,20 +32,30 @@ jobs:
           curl -fsSL "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP" pmtiles
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
-      - name: Data for the test region
+      - name: Data for the test regions
         run: |
-          python pipeline/build.py --region test/liechtenstein.json
-          tools/tiles.sh out/data
-          python tools/manifest.py out/data
+          for r in liechtenstein monaco; do
+            python pipeline/build.py test/$r.json
+            tools/tiles.sh out/data/$r
+            python tools/manifest.py out/data/$r
+          done
 
       - name: Router
-        run: node test/router.mjs out/data
+        run: node test/router.mjs out/data/liechtenstein
 
       - name: Page
         run: |
+          mkdir -p shots
           python tools/serve.py --data out/data --port 8000 &
           timeout 30 sh -c 'until curl -fs localhost:8000/ >/dev/null; do sleep 1; done'
-          python test/page.py http://localhost:8000
+          python test/page.py http://localhost:8000 --shots shots
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          retention-days: 7
 
       - uses: actions/setup-java@v6
         with:

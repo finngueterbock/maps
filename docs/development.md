@@ -4,7 +4,7 @@ Most of the app is a web page, so most changes can be tried in a desktop browser
 
 ## What you need
 
-- **Python 3.10 or newer**, and **osmium-tool** if your `region.json` has a `bbox` (`apt install osmium-tool`, `brew install osmium-tool`).
+- **Python 3.10 or newer**, and **osmium-tool** if your region has a `bbox` (`apt install osmium-tool`, `brew install osmium-tool`).
 - The **[pmtiles](https://github.com/protomaps/go-pmtiles/releases)** tool on your PATH, for the map tiles.
 - **Node 18 or newer**, for the router checks.
 - For the app: **JDK 17 or newer** and the **Android SDK** (Android Studio has both), with `ANDROID_HOME` set.
@@ -17,12 +17,12 @@ Or use Docker for the pipeline: `docker build -t maps-pipeline pipeline` and run
 python -m venv .venv && . .venv/bin/activate
 pip install -r pipeline/requirements.txt
 
-python pipeline/build.py          # region.json and taste.json, into out/data
-tools/tiles.sh                    # the map tiles, into out/data/map.pmtiles
-python tools/manifest.py          # out/data/data.json, the list the app downloads from
+python pipeline/build.py regions/london.json     # with taste.json, into out/data/london
+tools/tiles.sh out/data/london                   # the map tiles, into its map.pmtiles
+python tools/manifest.py out/data/london         # its data.json, the list the app downloads from
 ```
 
-`build.py` takes `--region other.json`, `--taste other.json`, `--out dir` and `--pbf extract.osm.pbf` (an extract you already have). Downloads and terrain tiles are cached in `.cache/`. Greater London takes about two minutes and 3 GB of memory; the small test region, `python pipeline/build.py --region test/liechtenstein.json`, about 15 seconds.
+Do the same for each city you want. `build.py` takes `--taste other.json`, `--out dir` and `--pbf extract.osm.pbf` (an extract you already have). Downloads and terrain tiles are cached in `.cache/`. Greater London takes about two minutes and 3 GB of memory; the small test region, `python pipeline/build.py test/liechtenstein.json`, about 15 seconds.
 
 After changing only `taste.json`, run `build.py` again (the tiles don't change).
 
@@ -32,7 +32,7 @@ After changing only `taste.json`, run `build.py` again (the tiles don't change).
 python tools/serve.py             # http://localhost:8000
 ```
 
-It serves `web/` and the data in `out/data` (`--data` for another folder, `--port` for another port). Open it in a phone-sized window (your browser's device toolbar). A stand-in for the phone takes the place of the Android side: spoken turns go to the console, rides are kept until you reload.
+It serves `web/` and every city in `out/data` (`--data` for another folder, `--port` for another port). Open it in a phone-sized window (your browser's device toolbar). A stand-in for the phone takes the place of the Android side: spoken turns go to the console, rides are kept until you reload.
 
 You start in the middle of the region. To be somewhere else, add `?at=51.5074,-0.1278` to the address, or move in the console:
 
@@ -45,14 +45,14 @@ Call it a few times along a route to guide along it.
 ## Checks
 
 ```sh
-node test/router.mjs out/data                 # the router and search, in Node, on the built data
+node test/router.mjs out/data/london                 # the router and search, in Node, on the built data
 python tools/serve.py &                       # then, with Playwright for Python:
 pip install playwright && python -m playwright install chromium
 python test/page.py http://localhost:8000     # the page end to end in a headless phone-sized browser
 python test/page.py http://localhost:8000 --shots shots/    # and screenshots
 ```
 
-The [Check workflow](../.github/workflows/check.yml) runs all of these on every push, on the Liechtenstein test region, and builds the app.
+The [Check workflow](../.github/workflows/check.yml) runs all of these on every push, on two small test regions (Liechtenstein and Monaco), and builds the app.
 
 ## Build the app
 
@@ -72,7 +72,7 @@ With nothing set, it's signed with your Android debug key, has the id `local.map
 | `MAPS_VERSION` | `1` | the build number (updates go to higher numbers only) |
 | `MAPS_KEYSTORE`, `MAPS_STORE_PASS` | debug key | the signing key file and its password (alias `maps`, or set `MAPS_KEY_ALIAS` and `MAPS_KEY_PASS`) |
 
-The build copies `web/` into the app, and `out/data/region.json` (or `region.json` if there's no data built) so the app knows its region.
+The build copies `web/` into the app, and a list of the cities built in `out/data` (or the ones in `regions/` if there's no data built).
 
 ### On the emulator, with data from your computer
 

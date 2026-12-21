@@ -1,10 +1,13 @@
-# Builds everything the app needs and publishes it as a GitHub release: the map data for the region in region.json,
+# Builds everything the app needs and publishes it as a GitHub release: the map data for every city in regions/,
 # and the app itself. Phones with the app download the data from the latest release, and update the app from it too.
 #
 # Run it from the Actions tab ("Release", then "Run workflow"). See docs/setup.md for the one-off signing key.
 name: Release
 
 on:
+  # or push a tag such as release-1, which also works from a branch: builds everything fresh
+  push:
+    tags: ['release-*']
   workflow_dispatch:
     inputs:
       data:
@@ -57,10 +60,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p out/data
-          gh release download --repo "$GITHUB_REPOSITORY" --dir out/data --pattern '*.json' --pattern '*.bin' --pattern 'map.pmtiles'
-          rm -f out/data/version.json
-          ls -la out/data
+          for f in regions/*.json; do
+            slug=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['slug'])" "$f"); d="out/data/$slug"; mkdir -p "$d"
+            gh release download --repo "$GITHUB_REPOSITORY" --dir "$d" --pattern "$slug-*"
+            for x in "$d"/*; do mv "$x" "$d/$(basename "$x" | cut -c$((${#slug} + 2))-)"; done     # london-pack.json back to pack.json
+            ls -la "$d"
+          done
 
       - name: Tools for the data
         if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
@@ -75,19 +80,19 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/terrain
-          key: terrain-${{ hashFiles('region.json') }}
+          key: terrain-${{ hashFiles('regions/*.json') }}
 
       - name: Routing and search data
         if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
-        run: python pipeline/build.py
+        run: for f in regions/*.json; do python pipeline/build.py "$f"; done
 
       - name: Map tiles
         if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
-        run: tools/tiles.sh out/data
+        run: for d in out/data/*/; do tools/tiles.sh "${d%/}"; done
 
       - name: Data list
         if: ${{ !(github.event_name == 'workflow_dispatch' && startsWith(inputs.data, 'reuse')) }}
-        run: python tools/manifest.py out/data
+        run: for d in out/data/*/; do python tools/manifest.py "${d%/}"; done
 
       - uses: actions/setup-java@v6
         with:
@@ -115,13 +120,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           N=${{ github.run_number }}
-          cp out/data/data.json out/data/*.bin out/data/pack.json out/data/docks.json out/data/region.json out/data/map.pmtiles out/release/
+          for d in out/data/*/; do     # a release's files are all in one place, so each has its city in front
+            slug=$(basename "$d"); for x in "$d"*; do cp "$x" "out/release/$slug-$(basename "$x")"; done
+          done
           python3 -c "import hashlib,json,sys; print(json.dumps({'version': int(sys.argv[1]), 'sha256': hashlib.sha256(open('out/release/maps.apk','rb').read()).hexdigest()}))" "$N" > out/release/version.json
-          STAMP=$(python3 -c "import json; print(json.load(open('out/data/data.json'))['stamp'])")
-          REGION=$(python3 -c "import json; print(json.load(open('out/data/region.json'))['name'])")
-          SIZE=$(du -sm out/data | cut -f1)
-          printf 'The app (build %s) and the map data for %s, made %s (about %s MB).\n\nTo install: open this page on the phone and tap **maps.apk**. After that the app updates itself from here.\n' "$N" "$REGION" "$STAMP" "$SIZE" > "$RUNNER_TEMP/notes.md"
-          gh release create "build-$N" out/release/* --repo "$GITHUB_REPOSITORY" --title "Build $N, $REGION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          REGION=$(python3 -c "import glob,json; print(' and '.join(json.load(open(f))['name'] for f in sorted(glob.glob('out/data/*/region.json'))))")
+          LIST=$(python3 -c "import glob,json; print(', '.join(f\"{m['region']['name']} {sum(x['bytes'] for x in m['files']) / 1e6:.0f} MB, made {m['stamp']}\" for m in (json.load(open(f)) for f in sorted(glob.glob('out/data/*/data.json')))))")
+          printf 'The app (build %s) and its map data (%s). The app downloads only the cities you use.\n\nTo install: open this page on the phone and tap **maps.apk**. After that the app updates itself from here.\n' "$N" "$LIST" > "$RUNNER_TEMP/notes.md"
+          gh release create "build-$N" out/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Build $N, $REGION" --notes-file "$RUNNER_TEMP/notes.md" --latest
 
       - name: Tidy old releases
         env:

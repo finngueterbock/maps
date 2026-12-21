@@ -91,7 +91,8 @@ def centre(pts):
 class Read:
     """Everything kept from the extract. ways: (id, node ids, [(lat, lon)], what the way is like...)."""
 
-    def __init__(self, pbf, official=''):
+    def __init__(self, pbf, official='', drives_on='left'):
+        self.drives_on = drives_on
         import shapely
         self.ways = []; self.nodeflags = {}; self.cycle_route = set(); self.official = set(); self.bus = set(); self.round = set()
         self.wtag = {}; self.canals = []; self.parks = []; self.rows = []; self.streets = collections.defaultdict(list); self.hoods = []
@@ -154,7 +155,8 @@ class Read:
         contra = obi == 'no' or any(str(t.get(k, '')).startswith('opposite') for k in ('cycleway', 'cycleway:left', 'cycleway:right'))
         if obi == 'yes': ow, contra = True, False
         if rev: p = p[::-1]; ow = True
-        L, R = lanes(t, 'left'), lanes(t, 'right')
+        L, R = lanes(t, 'left'), lanes(t, 'right')     # the lane going the way's own way, and the one coming back: here for driving on the left
+        if self.drives_on == 'right': L, R = max(L, R) if ow and not contra else R, L     # on a one-way street both sides go the same way
         self.ways.append((o.id, p, CI[c], surface(t, c), maxspeed(t.get('maxspeed')), L, R if not ow or contra else 0, bike, foot, dis,
                           ow and not contra, t.get('lit') != 'no', t.get('segregated') == 'yes', t.get('name') or t.get('ref') or '', t.get('ref') or '', ow,
                           t.get('bridge', 'no') != 'no' or t.get('tunnel', 'no') != 'no'))

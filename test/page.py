@@ -2,7 +2,7 @@
 round trip, guides a short way, records it, shows your streets. Needs Playwright for Python (pip install playwright;
 playwright install chromium).
 
-    python tools/serve.py --data out/data &      # in one terminal
+    python tools/serve.py &      # in one terminal
     python test/page.py [http://localhost:8000] [--shots docs/screenshots]
 """
 import json
@@ -115,10 +115,35 @@ with sync_playwright() as p:
     a.E("app.back()"); check('back: settings, then you, then the map', a.vis('you') and not a.vis('settings')); a.E("app.back()"); check('and the map', not a.vis('you'))
     check('no errors along the way', not a.errs, a.errs[:3]); check('nothing fetched from anywhere else', not a.outside, a.outside[:3])
     a.close()
+    # changing city, by hand and by where you are (with more than one city built)
+    c = Page(p); names = c.E('CITIES.map(x => x.name)')
+    if len(names) > 1:
+        ready = "document.body.classList.contains('map-ready') && REGION.slug === '%s'"
+        def become(slug): c.g.wait_for_function(ready % slug, timeout=30000); c.w(2000)
+        one, two = c.E('CITIES.slice(0, 2)')
+        c.E("$('gear').click()"); c.w(400)
+        check('settings: Auto and every city', c.E("[...$('city').children].map(b => b.textContent)") == ['Auto'] + names, c.E("$('city-text').textContent"))
+        check('starts on Auto', c.E("$('city').querySelector('.on').textContent") == 'Auto')
+        c.E("$('city').scrollIntoView({block: 'center'})"); c.shot('city')
+        c.g.click(f'#city button:has-text("{two["name"]}")'); become(two['slug'])
+        check('picked by hand: the other city', c.E('CITYAUTO') is False and two['name'] in c.E("$('version').textContent"))
+        check('its search and streets load', c.E("Promise.all([offLoad('route'), offLoad('places')]).then(r => r.every(Boolean))"))
+        c.loc(*one['centre'][::-1]); c.w(1500); check('by hand: stays put when you are somewhere else', c.E('REGION.slug') == two['slug'])
+        c.g.goto(f"{URL}/?at={one['centre'][1]},{one['centre'][0]}"); become(two['slug'])     # opened again, still in the other city
+        mid = c.E('map.getCenter().toArray()'); check('by hand: the map opens on the city, not its edge nearest you', all(abs(x - y) < 0.001 for x, y in zip(mid, two['centre'])), mid)
+        c.E("$('gear').click()"); c.w(300); c.g.click('#city button:has-text("Auto")'); become(one['slug'])
+        check('back to Auto: the city you are in', c.E('CITYAUTO') is True)
+        la1, lo1 = one['centre'][::-1]; c.loc(la1, lo1); c.w(300)
+        c.E("S.to = {name: 'x', lat: 0, lon: 0}"); c.loc(*two['centre'][::-1]); c.w(1500); check('Auto: not in the middle of a trip', c.E('REGION.slug') == one['slug'])
+        c.E('S.to = null'); c.loc(0, 0); c.w(1000); check('Auto: in none of them, stays on the last one', c.E('REGION.slug') == one['slug'])
+        c.loc(*two['centre'][::-1]); become(two['slug']); check('Auto: changes when you are in another city', c.E('CITYAUTO') is True)
+        check('no errors changing city', not c.errs, c.errs[:3])
+    c.close()
     # the very first time: the welcome card
     b = Page(p, theme='dark', fresh=True); b.w(500)
     check('first time: asks to download the map', b.vis('welcome') and b.region['name'] in b.E("$('welcome').textContent"))
-    check('no tips before there is a map', not b.vis('help')); b.shot('welcome'); b.close()
+    check('no tips before there is a map', not b.vis('help')); b.shot('welcome')
+    b.E("window.chip = $('wel-city').children[0]"); b.w(3500); check('the city buttons stay as the card refreshes', b.E("chip.isConnected && chip === $('wel-city').children[0]")); b.close()
     # with a map, the first time: the basics, once
     h = Page(p, helped=False); h.w(1000); check('first time with a map: the basics', h.vis('help')); h.shot('basics')
     h.g.click('#help-ok'); h.g.reload(); h.g.wait_for_function("document.body.classList.contains('map-ready')"); h.w(2500)

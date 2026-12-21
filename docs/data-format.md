@@ -1,6 +1,6 @@
 # Data format
 
-What the pipeline writes to `out/data`, and the app downloads into `files/data` on the phone.
+What the pipeline writes to `out/data/<city>`, and the app downloads into `files/data/<city>` on the phone. In a release, each file has its city in front: `london-data.json`.
 
 | File | What |
 |---|---|

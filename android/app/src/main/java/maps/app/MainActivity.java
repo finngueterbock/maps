@@ -116,8 +116,8 @@ public class MainActivity extends Activity implements SensorEventListener {
         Store.log(this, "app", "open", Store.obj("version", BuildConfig.VERSION_NAME));
         Store.tidy(this);
         recover();
-        Data.apply(this);     // newer map data fetched last time goes into use now, before the page opens
-        if (!Data.have(this) || System.currentTimeMillis() - getSharedPreferences("data", MODE_PRIVATE).getLong("checked", 0) > 86400000L) Data.check(this);
+        Data.apply(this, Data.city(this));     // newer map data fetched last time goes into use now, before the page opens
+        Data.checkSoon(this);
         shortcuts();
         take(getIntent());
         Updater.schedule(this);
@@ -357,9 +357,15 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         @JavascriptInterface public String data() { return Data.status(MainActivity.this); }
         @JavascriptInterface public void dataGet() { Data.get(MainActivity.this); }
-        @JavascriptInterface public void dataStop() { Data.stop = true; }
+        @JavascriptInterface public void dataStop() { Data.halt(); }
         @JavascriptInterface public void dataCheck() { Data.check(MainActivity.this); }
-        @JavascriptInterface public void dataApply() { if (Data.apply(MainActivity.this)) runOnUiThread(MainActivity.this::load); }
+        @JavascriptInterface public void dataApply() { if (Data.apply(MainActivity.this, Data.city(MainActivity.this))) runOnUiThread(MainActivity.this::load); }
+        /** Change city (by its slug), and whether the page picks it by where you are; the page opens again on the new one. */
+        @JavascriptInterface public void city(String slug, boolean auto) {
+            boolean same = slug.equals(Data.city(MainActivity.this));
+            Data.pick(MainActivity.this, slug, auto);
+            if (!same) runOnUiThread(() -> { if (ttsReady) tts.setLanguage(voice()); load(); });
+        }
         @JavascriptInterface public void shareLog() { Store.shareLog(MainActivity.this); }
         @JavascriptInterface public void shareRide(String id) { Gpx.share(MainActivity.this, id.replaceAll("[^0-9-]", "")); }
         @JavascriptInterface public void reload() { runOnUiThread(MainActivity.this::load); }

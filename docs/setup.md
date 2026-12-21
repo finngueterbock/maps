@@ -38,9 +38,9 @@ Then in your fork: **Settings**, **Secrets and variables**, **Actions**, **New r
 
 The key's alias must be `maps`, and its password the same as the keystore's (keytool's default).
 
-## 3. Your region
+## 3. Your cities
 
-Edit [`region.json`](../region.json) on GitHub (the pencil icon) or in your clone. For a first try, leave it as London. For your own city, [docs/regions.md](regions.md) explains how to pick the extract and, if it's big, how to cut it down to a box.
+Each file in [`regions/`](../regions) is a city in the app. Add yours on GitHub or in your clone, and delete any you don't want. [docs/regions.md](regions.md) explains how to pick the extract and, if it's big, how to cut it down to a box.
 
 You may want to look at [`taste.json`](../taste.json) too. It's set up for someone who likes quiet streets and bike lanes and doesn't mind a few extra minutes for them. [docs/routing.md](routing.md) explains each number.
 
@@ -48,12 +48,12 @@ You may want to look at [`taste.json`](../taste.json) too. It's set up for someo
 
 **Actions**, **Release**, **Run workflow**, **Run workflow**.
 
-It takes about 5 minutes for London. It:
+It takes about 5 minutes a city. For each one it:
 
 1. downloads the OpenStreetMap extract and builds the routing and search data,
 2. cuts the map tiles for the region out of the Protomaps world map,
-3. builds the app, signed with your key, and
-4. publishes a release called *Build N, your region*, with `maps.apk` and the data files.
+3. and once they're all done, builds the app, signed with your key, and
+4. publishes a release called *Build N, your cities*, with `maps.apk` and the data files.
 
 If it stops at **Signing key**, the secrets from step 2 aren't there (check their names). Anything else: open the failed step to see why, and see [Troubleshooting](#troubleshooting).
 
@@ -63,7 +63,7 @@ Old releases are tidied away automatically: the newest three are kept.
 
 On the phone, open your fork's **Releases** page (`https://github.com/YOU/maps/releases/latest`) and tap **maps.apk**. Android asks whether your browser may install apps: allow it, then install.
 
-Open **maps**. It offers to download the map for your region, and asks for your location. Wi-Fi is best: it's a couple of hundred MB for a big city. Once it's done, everything works with no signal.
+Open **maps**. It offers to download the map for your city, and asks for your location. Wi-Fi is best: it's a couple of hundred MB for a big city. Once it's done, everything works with no signal.
 
 Android may warn that the app is from an unknown developer, or offer to scan it with Play Protect: that's because it doesn't come from the Play Store. Scanning it is fine.
 
@@ -79,11 +79,11 @@ To refresh the map every month by itself, uncomment the `schedule:` lines at the
 
 ## More than one person, or more than one city
 
-Each fork builds an app with its own id (`io.github.<owner>.maps`), so builds from two different forks can sit side by side on one phone. Two cities from the same fork would need two app ids: the simplest way is a second fork (or a second repo made from this one as a template).
+Each fork builds an app with its own id (`io.github.<owner>.maps`), so builds from two different forks can sit side by side on one phone. One app can have several cities: see [regions.md](regions.md).
 
 ## Troubleshooting
 
-**The workflow fails at "Routing and search data" with "no streets found".** The extract or the box in `region.json` doesn't cover anywhere: check the link opens, and that the box is `[west, south, east, north]`, longitude first.
+**The workflow fails at "Routing and search data" with "no streets found".** The extract or the box in the city's file doesn't cover anywhere: check the link opens, and that the box is `[west, south, east, north]`, longitude first.
 
 **It fails at "Map tiles".** The Protomaps build server was busy or moved: run it again later. The tools need `https://build.protomaps.com` and `https://build-metadata.protomaps.dev`.
 
@@ -91,6 +91,6 @@ Each fork builds an app with its own id (`io.github.<owner>.maps`), so builds fr
 
 **"App not installed" when updating by hand.** The new build was signed with a different key from the one on the phone. Uninstall the old one first (your rides are kept only on the phone, so share any you want as GPX before you do).
 
-**Spoken turns are in the wrong language.** Set `voice` in `region.json` (such as `es-ES` or `ca-ES`), and check the phone has that voice: Android Settings, System, Languages, Text-to-speech output.
+**Spoken turns are in the wrong language.** Set `voice` in the city's file in `regions/` (such as `es-ES` or `ca-ES`), and check the phone has that voice: Android Settings, System, Languages, Text-to-speech output.
 
 **Something else.** In the app: Settings, Debug log, Share. The log says what the app did and why. It can include places you searched for or planned to, so look through it before sharing it with anyone.
