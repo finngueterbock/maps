@@ -50,6 +50,16 @@ class Page:
     def close(self): self.b.close()
 
 
+def two_places(a):
+    # whatever these words find from the north of the region and from the south, 2 km apart or more
+    (x, y), box = a.region['centre'], a.region['bbox']; dy = (box[3] - box[1]) / 5; got = []; far = 0
+    for q in STATION + ('park', 'kirche', 'church', 'schule', 'school', 'hotel', 'bar'):
+        got += [r for at in (y + dy, y - dy) for r in a.E(f"offFind({json.dumps(q)}, [{at}, {x}])")[:3]]
+        far, h, to = max(((a.E(f"dist([{m['lon']}, {m['lat']}], [{n['lon']}, {n['lat']}])"), m, n) for m in got[:3] for n in got), key=lambda t: t[0], default=(0, None, None))
+        if far > 2000: break
+    return far, h, to
+
+
 # made-up rides along a planned route, in place of the phone's: 24 mornings there (slower after half past eight; the last one
 # crawls through the middle; one waits ten minutes before setting off and one is left recording at the end), 6 evenings back,
 # and two different round trips from the same door, three times each
@@ -74,12 +84,7 @@ MADE = """async ([a, b]) => {
 def repeats(p):
     """trips you repeat: grouped, timed and charted, on rides whose answers are known"""
     a = Page(p)
-    # two places for a commute: whatever these words find from the north of the region and from the south, 2 km apart or more
-    (x, y), box = a.region['centre'], a.region['bbox']; dy = (box[3] - box[1]) / 5; got = []; far = 0
-    for q in STATION + ('park', 'kirche', 'church', 'schule', 'school', 'hotel', 'bar'):
-        got += [r for at in (y + dy, y - dy) for r in a.E(f"offFind({json.dumps(q)}, [{at}, {x}])")[:3]]
-        far, h, to = max(((a.E(f"dist([{m['lon']}, {m['lat']}], [{n['lon']}, {n['lat']}])"), m, n) for m in got[:3] for n in got), key=lambda t: t[0], default=(0, None, None))
-        if far > 2000: break
+    far, h, to = two_places(a)
     check('two places for a commute', far > 2000, f'{far:.0f} m apart')
     if far <= 2000: a.close(); return
     metres = a.g.evaluate(MADE, [h, to]); a.E("openYou()"); a.w(1200)
@@ -137,7 +142,7 @@ def suggestions(a):
 def options(p):
     """settings where they're used, and lite mode with battery saver: on by itself, and off when you say so"""
     a = Page(p, theme='auto'); row = lambda k: a.E(f"document.querySelector('#settings [data-opt=\"{k}\"] em').textContent")
-    lo, la = a.region['centre']; a.E("SET.theme = 'light'; save(); restyle()"); a.w(500)
+    _, h, to = two_places(a); la, lo = h['lat'], h['lon']; a.E("SET.theme = 'light'; save(); restyle()"); a.w(500)
     a.g.click('#you-open'); a.g.click('#gear'); a.w(500); check('settings: every row says what it is', all(row(k) for k in ('look', 'lite', 'routes', 'nav', 'data')), [row(k) for k in ('look', 'lite', 'routes', 'nav', 'data', 'app')])
     check('settings fit on one screen', a.E("(() => { const e = document.querySelector('.set-list'); return e.scrollHeight <= e.clientHeight + 1; })()")); check('nothing to fix: no permissions row', not a.vis('perm-card')); a.shot('settings-day')
     for k in ('lite', 'routes', 'nav', 'data', 'app'):
@@ -155,7 +160,7 @@ def options(p):
     a.E("fromPhone('saver', {on: false})"); a.E("fromPhone('saver', {on: true})"); a.w(300); check('the next time battery saver comes on: lite again', lite() == [True, 'dark'])
     # while riding, with battery saver on: day with one tap
     for i in range(3): a.loc(la, lo); a.w(200)
-    a.E("$('toast').hidden = true; S.to = (() => { const r = [0.01, 0.015, 0.02]; return { name: 'There', kind: 'Pin', lat: S.me.la + r[0], lon: S.me.lo + r[0] }; })(); plan()"); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.w(900)
+    a.E("$('toast').hidden = true; S.to = %s; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.w(900)
     a.g.click('#style'); a.w(200); a.shot('route-menu'); a.g.click('.style-more'); a.w(400); check('route options from the kind of route', a.vis('opt-routes') and a.vis('opt') and not a.vis('goals')); n = a.E('S.planN'); a.g.click('#hills button[data-v="avoid"]'); a.w(300); check('a change there plans again', a.E('S.planN') > n); a.g.wait_for_function("S.res && S.res.options"); a.E("app.back(); SET.hills = 'normal'; save()")
     a.E("$('go').click()"); a.w(1200); a.E('navMore(true)'); a.w(600); check('guiding in lite', lite()[0] is True and a.E("$('nm-theme').disabled") is False); a.shot('nav-lite')
     a.g.click('#nm-theme'); a.w(800); check('Day while guiding turns lite off', lite() == [False, 'light']); a.shot('nav-day')
