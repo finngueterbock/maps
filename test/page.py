@@ -74,15 +74,20 @@ MADE = """async ([a, b]) => {
 def repeats(p):
     """trips you repeat: grouped, timed and charted, on rides whose answers are known"""
     a = Page(p)
-    for q in STATION:
-        rows = a.E(f"offFind({json.dumps(q)}, [{a.region['centre'][1]}, {a.region['centre'][0]}])")
-        if len(rows) > 1: break
-    h = rows[0]; metres = a.g.evaluate(MADE, [h, max(rows, key=lambda x: (x['lat'] - h['lat']) ** 2 + (x['lon'] - h['lon']) ** 2)]); a.E("openYou()"); a.w(1200)
+    # two places for a commute: whatever these words find from the north of the region and from the south, 2 km apart or more
+    (x, y), box = a.region['centre'], a.region['bbox']; dy = (box[3] - box[1]) / 5; got = []; far = 0
+    for q in STATION + ('park', 'kirche', 'church', 'schule', 'school', 'hotel', 'bar'):
+        got += [r for at in (y + dy, y - dy) for r in a.E(f"offFind({json.dumps(q)}, [{at}, {x}])")[:3]]
+        far, h, to = max(((a.E(f"dist([{m['lon']}, {m['lat']}], [{n['lon']}, {n['lat']}])"), m, n) for m in got[:3] for n in got), key=lambda t: t[0], default=(0, None, None))
+        if far > 2000: break
+    check('two places for a commute', far > 2000, f'{far:.0f} m apart')
+    if far <= 2000: a.close(); return
+    metres = a.g.evaluate(MADE, [h, to]); a.E("openYou()"); a.w(1200)
     n = a.E("trips(RIDES).all.map(g => [g.loop, g.rides.length])"); check('repeats: there, back and two round trips', sorted(n) == sorted([[False, 24], [False, 6], [True, 3], [True, 3]]), n)
     check('repeats: on the You page', a.E("document.querySelectorAll('#you-trips li button').length") == 3 and a.vis('trips-open')); a.E("document.querySelector('#you-trips-sec').scrollIntoView()"); a.w(400); a.shot('repeats')
     s = a.E("trips(RIDES).all[0].rides.map(r => [r.secs, r.go, r.metres, kmh(r)])"); long = max(x[0] for x in s)
     check('waiting at either end is left out', long < metres / 4.0 * 1.02 + metres * 0.2 / 4.0 * 1.6 + 60, f'longest {long} s over {metres:.0f} m')
-    check('a red light is not moving time', all(20 <= x[0] - x[1] <= 60 for x in s), sorted(x[0] - x[1] for x in s))
+    check('a 40 second red light is not moving time', all(30 <= x[0] - x[1] <= 46 for x in s), sorted(x[0] - x[1] for x in s))
     a.g.click('#you-trips li button'); a.w(1500); check('its own page', a.vis('again') and a.E("document.querySelectorAll('#ag-times circle').length") == 24, a.E("$('ag-title').textContent"))
     check('its name has both ends', ' to ' in a.E("$('ag-title').textContent")); a.shot('repeat')
     check('the charts fill the width', a.E("['ag-times', 'ag-speed'].every((i) => $(i).firstChild.getBoundingClientRect().width > innerWidth * 0.85)"))

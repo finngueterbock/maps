@@ -8,10 +8,15 @@ const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${Strin
 const leftAt = (r) => { const d = new Date(r.t); return ((d.getHours() * 60 + d.getMinutes() + 1200) % 1440) + 240; };     // minutes into the day, which starts at 4 in the morning
 
 /* ---------- from a recording ---------- */
-// moving time from 10-second stretches, so a jumpy fix doesn't count as stopping
+// moving time: how far you got from 4 seconds before to 4 seconds after each moment, so neither a jumpy fix nor GPS wobble fools it
 function movingSecs(pts) {
-  let go = 0; let d = 0; let t = 0;
-  for (let i = 1; i < pts.length; i++) { const dt = (pts[i].t - pts[i - 1].t) / 1000; if (dt <= 0 || dt >= 60) continue; d += dist([pts[i - 1].lo, pts[i - 1].la], [pts[i].lo, pts[i].la]); t += dt; if (t >= 10) { if (d / t > 1) go += t; d = 0; t = 0; } }
+  let go = 0; let a = 0; let b = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [t0, t1] = [pts[i - 1].t, pts[i].t]; const dt = (t1 - t0) / 1000; if (dt <= 0 || dt >= 60) continue; const mid = (t0 + t1) / 2;
+    while (a < i - 1 && pts[a].t < mid - 4000) a++;
+    b = Math.max(b, i); while (b < pts.length - 1 && pts[b + 1].t <= mid + 4000) b++;
+    if (dist([pts[a].lo, pts[a].la], [pts[b].lo, pts[b].la]) / ((pts[b].t - pts[a].t) / 1000) > 1) go += dt;
+  }
   return go;
 }
 // over a minute standing about before setting off, or before remembering to stop recording, isn't part of the trip
