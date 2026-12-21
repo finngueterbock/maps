@@ -23,7 +23,7 @@ def check(what, ok, extra=''):
 
 
 class Page:
-    def __init__(self, p, theme='dark', fresh=False):
+    def __init__(self, p, theme='dark', fresh=False, helped=True):
         self.b = p.chromium.launch(args=['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
         dev = dict(p.devices['Pixel 7']); dev['device_scale_factor'] = 2 if SHOTS else 1
         self.c = self.b.new_context(**dev, bypass_csp=True); g = self.g = self.c.new_page(); self.errs = []; self.outside = []
@@ -32,6 +32,7 @@ class Page:
         g.on('response', lambda r: self.errs.append(f'{r.status} {r.url}') if r.status >= 400 else None)
         g.on('request', lambda r: self.outside.append(r.url) if not r.url.startswith((URL, 'data:', 'blob:')) else None)
         g.add_init_script(f"localStorage.setItem('maps.set', JSON.stringify({{theme:'{theme}'}}))")
+        if helped: g.add_init_script("localStorage.setItem('maps.help', '1')")
         if fresh:     # as the very first time: no data on the phone yet
             g.route('**/region.js', lambda r: r.fulfill(body=r.fetch().text().replace('"have": true', '"have": false'), content_type='application/javascript'))
         g.goto(URL); g.wait_for_function("document.body.classList.contains('map-ready')", timeout=30000); self.w(1500)
@@ -95,7 +96,13 @@ with sync_playwright() as p:
     # the very first time: the welcome card
     b = Page(p, theme='dark', fresh=True); b.w(500)
     check('first time: asks to download the map', b.vis('welcome') and b.region['name'] in b.E("$('welcome').textContent"))
-    b.shot('welcome'); b.close()
+    check('no tips before there is a map', not b.vis('help')); b.shot('welcome'); b.close()
+    # with a map, the first time: the basics, once
+    h = Page(p, helped=False); h.w(1000); check('first time with a map: the basics', h.vis('help')); h.shot('basics')
+    h.g.click('#help-ok'); h.g.reload(); h.g.wait_for_function("document.body.classList.contains('map-ready')"); h.w(2500)
+    check('only once', not h.vis('help'))
+    h.g.click('#gear'); h.g.click('#help-open'); check('again from settings', h.vis('help'))
+    check('back closes it', h.E("app.back()") is True and not h.vis('help')); check('no errors with the basics', not h.errs, h.errs[:3]); h.close()
     # day look, for the pictures
     if SHOTS:
         c = Page(p, theme='light'); c.loc(la, lo); c.E("map.jumpTo({center:[%f,%f], zoom: 14.5})" % (lo, la)); c.w(2500); c.shot('day'); c.close()

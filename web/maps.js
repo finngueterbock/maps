@@ -1513,6 +1513,13 @@ function welcome() {
   b.onclick = () => { log('tap', { b: 'welcome download', what: b.textContent }); if (b.textContent === 'Stop') N.dataStop(); else N.dataGet(); setTimeout(welcome, 300); };
   setTimeout(welcome, d.busy ? 700 : 3000);
 }
+/* the basics: shown once, when there's a map and nothing else is going on */
+const HELPKEY = 'maps.help';
+function showHelp() { $('help').hidden = false; }
+function closeHelp() { $('help').hidden = true; localStorage.setItem(HELPKEY, '1'); log('basics', { seen: true }); }
+function firstHelp() { if (DATA.have && !localStorage.getItem(HELPKEY) && !S.to && !S.ride && !S.nav && !S.viewing && $('find').hidden) showHelp(); }
+$('help-ok').onclick = closeHelp;
+$('help-open').onclick = () => { $('settings').hidden = true; showHelp(); };
 /* updates: the app updates itself from the project's releases when you leave it (never during a ride). It needs a one-off permission first. */
 function upd() { try { return N.updates ? JSON.parse(N.updates()) : null; } catch { return null; } }
 async function showUpdate() {
@@ -1560,6 +1567,7 @@ function toast(t, ms = 2600) { const e = $('toast'); e.textContent = t; e.hidden
 app.back = () => {
   if (!$('place-edit').hidden) { closeEdit(); return true; }
   if (!$('places').hidden) { $('places').hidden = true; return true; }
+  if (!$('help').hidden) { closeHelp(); return true; }
   if (!$('rides').hidden) { $('rides').hidden = true; return true; }
   if (dockIsOpen()) { dockOpen(false); return true; }
   if (S.viewing) { hideRide(); return true; }
@@ -1586,7 +1594,7 @@ async function boot() {
   const was = localStorage.getItem('maps.ver'); if (info.version) { if (was && was !== info.version) toast(`Updated to ${info.version}`, 5000); localStorage.setItem('maps.ver', info.version); }
   showUpdate();
   const p = JSON.parse(N.perms()); if (!p.location) setTimeout(() => N.ask(), 600);
-  checkRide();
+  checkRide(); setTimeout(firstHelp, 1000);
 }
 map.on('load', () => { boot(); loadStreets(); showBays(); });
 

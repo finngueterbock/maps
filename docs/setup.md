@@ -48,7 +48,7 @@ You may want to look at [`taste.json`](../taste.json) too. It's set up for someo
 
 **Actions**, **Release**, **Run workflow**, **Run workflow**.
 
-It takes 10 to 20 minutes for a big city. It:
+It takes about 5 minutes for London. It:
 
 1. downloads the OpenStreetMap extract and builds the routing and search data,
 2. cuts the map tiles for the region out of the Protomaps world map,

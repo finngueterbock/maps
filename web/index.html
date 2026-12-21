@@ -159,6 +159,7 @@
     <div class="set"><span>Saved places<small id="saved-text"></small></span><button type="button" id="saved-open" class="pill ghost">Edit</button></div>
     <div class="set"><span>Recent searches<small id="recent-text"></small></span><button type="button" id="recent-clear" class="pill ghost">Clear</button></div>
     <p class="sec">Phone</p>
+    <div class="set"><span>Basics<small>What the buttons and swipes do</small></span><button type="button" id="help-open" class="pill ghost">Show</button></div>
     <div class="set"><span>Permissions<small id="perm-text"></small></span><button type="button" id="perm" class="pill ghost">Check</button></div>
     <div class="set"><span>Updates<small id="upd-text"></small></span><button type="button" id="upd-btn" class="pill ghost">Check</button></div>
     <div class="set"><span>Debug log<small id="dbg-text">Everything the app does is logged, on the phone only. Share it to report a problem</small></span><button type="button" id="send-log" class="pill ghost">Share</button></div>
@@ -208,6 +209,21 @@
   <p class="lede" id="wel-text"></p>
   <div class="wel-track" hidden><i id="wel-bar"></i></div>
   <button type="button" id="wel-get" class="pill go big">Download the map</button>
+</section>
+<!-- the basics: once, when there's a map to use, then from Settings -->
+<section id="help" class="help" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+  <div class="glass help-card">
+    <h2 class="title" id="help-title">Basics</h2>
+    <ul>
+      <li><svg class="ic"><use href="#i-search"/></svg><span><b>Search</b> or hold the map to go to that spot</span></li>
+      <li><svg class="ic side"><use href="#i-swap"/></svg><span><b>Swipe the cards</b> to compare routes. Tap Usual to prefer new streets or parks</span></li>
+      <li><svg class="ic"><use href="#i-grip"/></svg><span><b>Swipe up</b> from the search bar for round trips and recent rides</span></li>
+      <li><i class="help-rec"></i><span><b>Record</b> without a route. Trips you start with Go record themselves</span></li>
+      <li><svg class="ic"><use href="#i-layers"/></svg><span><b>Your streets</b> shows or hides everywhere you've recorded</span></li>
+      <li><svg class="ic"><use href="#i-tune"/></svg><span><b>Settings</b> for hills, lit streets and voice</span></li>
+    </ul>
+    <button type="button" id="help-ok" class="pill go big">Got it</button>
+  </div>
 </section>
 <div id="toast" role="status" hidden></div>
 
