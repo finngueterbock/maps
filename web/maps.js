@@ -418,6 +418,7 @@ const MYLOC = { name: 'My location', kind: 'Me' };
 function openFind(field, saving) {
   $('you').hidden = true;
   S.field = field || 'to'; if (!saving) S.saving = null; $('to').placeholder = saving ? 'Find a place to save' : S.field === 'stop' ? 'Add a stop' : 'Where to?'; $('find').hidden = false; document.body.classList.add('finding');
+  if (DATA.have) offLoad('route').then((ok) => ok && offBeen()).catch(() => {});     // the map for planning, ready by the time you've picked somewhere
   $('find').classList.toggle('stop', S.field === 'stop');
   $('from').value = S.from && S.from.kind !== 'Me' ? S.from.name : ''; $('to').value = S.field === 'stop' ? (S.stops[S.stopAt] ? S.stops[S.stopAt].name : '') : S.to ? S.to.name : '';
   const inp = $(S.field === 'from' ? 'from' : 'to'); setTimeout(() => inp.focus(), 60); hits(handy(), true); log('open', { panel: 'find', field: S.field });

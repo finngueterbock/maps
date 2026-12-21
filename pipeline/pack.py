@@ -42,9 +42,20 @@ def write(out, kind, raw):
 def stamp(): return datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M')
 
 
+def nearby(lat, lon):
+    """The junctions in an order that keeps neighbours together (a Z-order curve), so the phone's searches stay in its cache."""
+    def spread(x):
+        x = np.minimum(x, 65535).astype(np.uint64)
+        for s, m in ((8, 0x00ff00ff), (4, 0x0f0f0f0f), (2, 0x33333333), (1, 0x55555555)): x = (x | (x << np.uint64(s))) & np.uint64(m)
+        return x
+    y = (lat - lat.min()) * 111195; x = (lon - lon.min()) * 111195 * np.cos(np.radians(lat.mean())); cell = max(4.5, y.max() / 65535, x.max() / 65535)
+    return np.argsort(spread(y / cell) | (spread(x / cell) << np.uint64(1)), kind='stable')
+
+
 def route(out, G, C, T, region=''):
     E = len(G['u']); N = len(G['nid']); S = int(G['shape'].max()) + 1
-    o = np.argsort(G['u'], kind='stable'); ptr = np.searchsorted(G['u'][o], np.arange(N + 1)).astype('<i4')
+    no = nearby(G['lat'], G['lon']); new = np.empty(N, np.int64); new[no] = np.arange(N); U = new[G['u']]
+    o = np.argsort(U, kind='stable'); ptr = np.searchsorted(U[o], np.arange(N + 1)).astype('<i4')
     X = C.X; kind = C.kind().astype(np.uint8)
     # bit 7 would mark streets you haven't been down: nothing is known about that here, so it's left clear
     bits = (kind.astype(np.int64) | (X['park'] << 3) | (X['dark'] << 4) | (X['gravel'] << 5) | (X['canal'] << 6)).astype(np.uint8)
@@ -63,12 +74,12 @@ def route(out, G, C, T, region=''):
                 ebike=[float(T['ebike']['time_factor']), float(T['ebike']['climb_s_per_m'])], bands=BANDS,
                 tod=[float(T['time_of_day'][k]) for k in ('morning', 'day', 'rush_hour', 'evening', 'night')],
                 names=[str(x) for x in G['names']], cls=list(CLS), paths=PATHS)
-    arrays = [('lat', np.round(G['lat'] * 1e6).astype('<i4')), ('lon', np.round(G['lon'] * 1e6).astype('<i4')), ('h', h), ('flag', C.flags), ('ptr', ptr),
-              ('v', G['v'][o].astype('<i4')), ('shape', G['shape'][o].astype('<i4')),
+    arrays = [('lat', np.round(G['lat'][no] * 1e6).astype('<i4')), ('lon', np.round(G['lon'][no] * 1e6).astype('<i4')), ('h', h[no]), ('flag', C.flags[no]), ('ptr', ptr),
+              ('v', new[G['v'][o]].astype('<i4')), ('shape', G['shape'][o].astype('<i4')),
               ('day', f16(C.day[o])), ('dark', f16(C.dark[o])), ('walkDay', f16(C.walkDay[o])), ('walkDark', f16(C.walkDark[o])),
               ('fast', f16(C.fast[o])), ('t', f16(C.t[o])), ('wt', f16(C.wt[o])), ('up', np.clip(np.round(G['up'][o] * 100), 0, 65535).astype('<u2')),
               ('bo', deg(bo[o])), ('bi', deg(bi[o])), ('bits', bits[o]),
-              ('snode', snode.astype('<i4')), ('len', G['len'][rep].astype('<f4')), ('name', G['name'][rep].astype('<u4')), ('cls', G['cls'][rep].astype(np.uint8)),
+              ('snode', new[snode].astype('<i4')), ('len', G['len'][rep].astype('<f4')), ('name', G['name'][rep].astype('<u4')), ('cls', G['cls'][rep].astype(np.uint8)),
               ('sp', sp.astype('<i4')), ('pts', d.astype('<i2').ravel())]
     return dict(write(out, 'route', blob(head, arrays)), stamp=head['stamp'])
 

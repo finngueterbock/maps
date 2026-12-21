@@ -17,17 +17,22 @@ let KX = 0.0692; let KY = 0.111195;     // metres per millionth of a degree of l
 /* ---------- the street map ---------- */
 function loadRoute(buf) {
   const { head, A } = unpack(buf); const N = head.nodes; const E = head.edges;
-  const r = { head, ...A, N, E, dist: new Float64Array(E), prev: new Int32Array(E), seen: new Uint32Array(E), done: new Uint32Array(E), gen: 0, low: {} };
+  const r = { head, ...A, N, E, dist: new Float64Array(E), prev: new Int32Array(E), seen: new Uint32Array(E), kept: [], next: new Int32Array(E), from: new Int32Array(E), inPtr: new Int32Array(N + 1), inE: new Int32Array(E), gen: 0, low: {} };
+  // where each edge starts, and the edges into each junction, for searching backwards
+  for (let i = 0; i < N; i++) for (let e = r.ptr[i]; e < r.ptr[i + 1]; e++) r.from[e] = i;
+  for (let e = 0; e < E; e++) r.inPtr[r.v[e] + 1]++; for (let i = 0; i < N; i++) r.inPtr[i + 1] += r.inPtr[i];
+  { const at = r.inPtr.slice(); for (let e = 0; e < E; e++) r.inE[at[r.v[e]]++] = e; }
   // where to start and end: the nearest junction on the main network, found through a grid of cells about 450 m across
   r.grid = new Map(); const cell = (la, lo) => `${Math.floor(la / 4000)},${Math.floor(lo / 6000)}`;
   for (let i = 0; i < N; i++) { if (!r.flag[i]) continue; const k = cell(r.lat[i], r.lon[i]); let c = r.grid.get(k); if (!c) r.grid.set(k, (c = [])); c.push(i); }
   r.cell = cell; RT = r; KX = (111195 * Math.cos((head.lat0 || 51.5) * D2R)) / 1e6; KY = 0.111195;
   r.mul = new Float32Array(E).fill(1);     // a multiplier on each edge's cost, for "another way" and round trips
   r.been = new Uint8Array(head.shapes);     // the streets you've been down: none until the page sends your tracks
+  costs(false, isDark(), 0);     // ready for the first plan
   return { nodes: N, edges: E, stamp: head.stamp };
 }
 const lat = (i) => RT.lat[i] / 1e6; const lon = (i) => RT.lon[i] / 1e6;
-function edgeU(e) { let lo = 0; let hi = RT.N; while (lo < hi) { const m = (lo + hi) >> 1; if (RT.ptr[m + 1] <= e) lo = m + 1; else hi = m; } return lo; }
+const edgeU = (e) => RT.from[e];
 function snap(la, lo, bit) {
   const r = RT; const a = Math.round(la * 1e6); const o = Math.round(lo * 1e6); const ci = Math.floor(a / 4000); const cj = Math.floor(o / 6000); let best = -1; let bd = Infinity;
   for (let di = -2; di <= 2; di++) for (let dj = -2; dj <= 2; dj++) {
@@ -36,37 +41,61 @@ function snap(la, lo, bit) {
   }
   return { node: best, metres: Math.sqrt(bd) };
 }
-// the cheapest way from junction a to junction b, by edges (so turns can be charged)
-const HEAP = { f: new Float64Array(1 << 16), d: new Float64Array(1 << 16), e: new Int32Array(1 << 16), n: 0 };
-function hpush(f, d, e) {
-  if (HEAP.n === HEAP.f.length) { for (const k of ['f', 'd', 'e']) { const x = new HEAP[k].constructor(HEAP.n * 2); x.set(HEAP[k]); HEAP[k] = x; } }
-  let i = HEAP.n++; while (i > 0) { const p = (i - 1) >> 1; if (HEAP.f[p] <= f) break; HEAP.f[i] = HEAP.f[p]; HEAP.d[i] = HEAP.d[p]; HEAP.e[i] = HEAP.e[p]; i = p; }
-  HEAP.f[i] = f; HEAP.d[i] = d; HEAP.e[i] = e;
+// the queue: the cheapest next, four to a branch (fewer steps down than two)
+const HEAP = { f: new Float64Array(1 << 16), e: new Int32Array(1 << 16), n: 0 };
+function hpush(f, e) {
+  if (HEAP.n === HEAP.f.length) for (const k of ['f', 'e']) { const x = new HEAP[k].constructor(HEAP.n * 2); x.set(HEAP[k]); HEAP[k] = x; }
+  const F = HEAP.f; const X = HEAP.e; let i = HEAP.n++; while (i > 0) { const p = (i - 1) >> 2; if (F[p] <= f) break; F[i] = F[p]; X[i] = X[p]; i = p; }
+  F[i] = f; X[i] = e;
 }
-function hpop() {
-  const top = [HEAP.f[0], HEAP.d[0], HEAP.e[0]]; const n = --HEAP.n; const f = HEAP.f[n]; const d = HEAP.d[n]; const e = HEAP.e[n]; let i = 0;
-  while (true) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && HEAP.f[c + 1] < HEAP.f[c]) c++; if (HEAP.f[c] >= f) break; HEAP.f[i] = HEAP.f[c]; HEAP.d[i] = HEAP.d[c]; HEAP.e[i] = HEAP.e[c]; i = c; }
-  HEAP.f[i] = f; HEAP.d[i] = d; HEAP.e[i] = e; return top;
+function hpop() {     // takes the first off; read HEAP.f[0] before if you want its cost
+  const F = HEAP.f; const X = HEAP.e; const top = X[0]; const n = --HEAP.n; const f = F[n]; const e = X[n]; let i = 0;
+  while (true) {
+    let c = 4 * i + 1; if (c >= n) break; const end = Math.min(c + 4, n); let m = F[c]; for (let k = c + 1; k < end; k++) if (F[k] < m) { m = F[k]; c = k; }
+    if (m >= f) break; F[i] = m; X[i] = X[c]; i = c;
+  }
+  F[i] = f; X[i] = e; return top;
 }
 const deg = (b) => (b * 360) / 256;
-function search(src, dst, cost, turn) {
-  const r = RT; const gen = ++r.gen; HEAP.n = 0; const low = cost.floor * 0.995; const done = r.done;
-  const la2 = lat(dst); const lo2 = lon(dst); const k = Math.cos(la2 * D2R);
-  const h = (x) => 111195 * Math.sqrt((lat(x) - la2) ** 2 + ((lon(x) - lo2) * k) ** 2) * low;
-  const set = (e, d, p) => { r.seen[e] = gen; r.dist[e] = d; r.prev[e] = p; };
-  for (let q = r.ptr[src]; q < r.ptr[src + 1]; q++) { const c = cost(q); if (c < Infinity) { set(q, c, -1); hpush(c + h(r.v[q]), c, q); } }
-  while (HEAP.n) {
-    const [, d, e] = hpop(); if (done[e] === gen) continue; done[e] = gen;
-    const x = r.v[e];
-    if (x === dst) { const out = [e]; while (r.prev[out[out.length - 1]] >= 0) out.push(r.prev[out[out.length - 1]]); return out.reverse(); }
-    for (let g = r.ptr[x]; g < r.ptr[x + 1]; g++) {
-      if (done[g] === gen) continue; const cg = cost(g); if (!(cg < Infinity)) continue;
-      const a = ((deg(r.bo[g]) - deg(r.bi[e]) + 540) % 360) - 180;
-      const c = d + cg + (Math.abs(a) > 150 ? turn[2] : a > 50 ? turn[1] : a < -50 ? turn[0] : 0);
-      if (r.seen[g] !== gen || c < r.dist[g]) { set(g, c, e); hpush(c + h(r.v[g]), c, g); }
+// what a turn costs, by the difference between the two bearings (256 to the circle)
+function turns(turn) { const t = new Float64Array(256); for (let i = 0; i < 256; i++) { const a = ((deg(i) + 540) % 360) - 180; t[i] = Math.abs(a) > 150 ? turn[2] : a > 50 ? turn[1] : a < -50 ? turn[0] : 0; } return t; }
+// metres in a straight line to a junction, times the least a metre can cost
+function crow(to, low) { const { lat: A, lon: O } = RT; const a = A[to]; const o = O[to]; const kx = 0.111195 * Math.cos((a / 1e6) * D2R); return (x) => { const dy = (A[x] - a) * KY; const dx = (O[x] - o) * kx; return Math.sqrt(dy * dy + dx * dx) * low; }; }
+// The cheapest way from junction src to junction dst, by edges (so turns can be charged). `rest(e)` is a guess at what's left
+// after edge e, never too high; without one it's the straight line. The better the guess, the fewer streets it looks at.
+function search(src, dst, cost, turn, rest) {
+  const { ptr, v, bo, bi, seen, dist, prev } = RT; const gen = ++RT.gen; HEAP.n = 0; const T = turns(turn); const far = crow(dst, cost.floor * 0.995); const F = HEAP;
+  const h = rest || ((e) => far(v[e]));
+  for (let q = ptr[src]; q < ptr[src + 1]; q++) { const c = cost(q); if (c < Infinity) { seen[q] = gen; dist[q] = c; prev[q] = -1; hpush(c + h(q), q); } }
+  while (F.n) {
+    const f = F.f[0]; const e = hpop(); const d = dist[e]; const x = v[e]; if (f > d + h(e) + 1e-9) continue;     // reached more cheaply since
+    if (x === dst) { const out = [e]; while (prev[out[out.length - 1]] >= 0) out.push(prev[out[out.length - 1]]); return out.reverse(); }
+    const b = bi[e];
+    for (let g = ptr[x], end = ptr[x + 1]; g < end; g++) {
+      const cg = cost(g); if (!(cg < Infinity)) continue; const c = d + cg + T[(bo[g] - b) & 255];
+      if (seen[g] !== gen || c < dist[g]) { seen[g] = gen; dist[g] = c; prev[g] = e; hpush(c + h(g), g); }
     }
   }
   return [];
+}
+// The same way, found backwards from the end. What it learns on the way (exactly what's left from every street it settled) is
+// the best guess there is for the next searches to the same place, for any cost that's never less than this one: { p, rest }.
+function searchBack(src, dst, cost, turn, slot = 0) {
+  const r = RT; const { from, bo, bi, inPtr, inE, next } = r; const { left, leftGen } = r.kept[slot] || (r.kept[slot] = { left: new Float64Array(r.E), leftGen: new Uint32Array(r.E) }); const gen = ++r.gen; const set = gen; const sure = ++r.gen; HEAP.n = 0; const T = turns(turn);
+  const near = crow(src, cost.floor * 0.995); const far = crow(dst, cost.floor * 0.995); const v = r.v; let best = Infinity; let p = [];
+  for (let q = inPtr[dst]; q < inPtr[dst + 1]; q++) { const e = inE[q]; const c = cost(e); if (c < Infinity) { leftGen[e] = set; left[e] = 0; next[e] = -1; hpush(c + near(from[e]), e); } }
+  while (HEAP.n) {
+    const f = HEAP.f[0]; const g = hpop(); if (leftGen[g] === sure) continue; leftGen[g] = sure; const u = from[g];
+    if (u === src) { best = f; for (let e = g; e >= 0; e = next[e]) p.push(e); break; }
+    const d = left[g] + cost(g); const b = bo[g];
+    for (let q = inPtr[u], end = inPtr[u + 1]; q < end; q++) {
+      const e = inE[q]; if (leftGen[e] === sure) continue; const ce = cost(e); if (!(ce < Infinity)) continue; const c = d + T[(b - bi[e]) & 255];
+      if (leftGen[e] !== set || c < left[e]) { leftGen[e] = set; left[e] = c; next[e] = g; hpush(c + ce + near(from[e]), e); }
+    }
+  }
+  // settled: what's left, to the penny. Not settled: at least what's left of the best way's cost, or the straight line
+  const rest = (e) => (leftGen[e] === sure ? left[e] : Math.max(far(v[e]), best - cost(e) - near(from[e]))) - 1e-6;
+  return { p, rest };
 }
 // the floor for the guess at what's left: nothing costs less a metre than this (worked out once per kind of cost)
 function floorOf(key, cost) {
@@ -185,17 +214,23 @@ function near(a, b, r) {
   return n / a.length;
 }
 function same(a, b, r = 18) { return a.length < 5 || b.length < 5 ? 0 : Math.min(near(a, b, r), near(b, a, r)); }
-function plan1(a, b, o) {
-  const r = RT; const walk = o.mode === 'walk'; const bit = walk ? 2 : 1; const sa = snap(a[0], a[1], bit); const sb = snap(b[0], b[1], bit);
-  if (sa.node < 0 || sb.node < 0 || Math.max(sa.metres, sb.metres) > 600) return { error: `That is outside ${r.head.region || 'the area this map covers'}, where this map stops.` };
-  if (sa.node === sb.node) return { error: 'Those two places are almost the same spot.' };
-  const dark = o.light === 'dark' ? true : o.light === 'light' ? false : isDark(); const climbW = o.hills === 'avoid' ? (walk ? 5 : 10) : 0;
+// what every edge costs, three ways, each with the least a metre can cost (worked out the first time)
+function costs(walk, dark, climbW) {
+  const r = RT;
   const B = walk ? (dark ? r.walkDark : r.walkDay) : (dark ? r.dark : r.day);
   const base = (e) => F16[B[e]] + (climbW ? (r.up[e] / 100) * climbW : 0);
   const turn = r.head.routeTurn;
   const fast = walk ? (e) => F16[r.walkDay[e]] : (e) => F16[r.fast[e]];
   const short = (e) => { if (!(F16[B[e]] < Infinity)) return Infinity; const l = r.len[r.shape[e]]; const x = r.bits[e]; return l * (walk ? 1 : ((x & 7) === 4 ? 2 : 1) + (x & 32 ? 1 : 0) + (x & 64 ? 3 : 0)) + (dark && x & 8 && x & 16 ? l : 0); };
   const key = `${walk}${dark}${climbW}`; base.floor = floorOf(`b${key}`, base); fast.floor = floorOf(`f${walk}`, fast); short.floor = floorOf(`s${key}`, short);
+  return { base, fast, short, turn };
+}
+function plan1(a, b, o) {
+  const r = RT; const walk = o.mode === 'walk'; const bit = walk ? 2 : 1; const sa = snap(a[0], a[1], bit); const sb = snap(b[0], b[1], bit);
+  if (sa.node < 0 || sb.node < 0 || Math.max(sa.metres, sb.metres) > 600) return { error: `That is outside ${r.head.region || 'the area this map covers'}, where this map stops.` };
+  if (sa.node === sb.node) return { error: 'Those two places are almost the same spot.' };
+  const dark = o.light === 'dark' ? true : o.light === 'light' ? false : isDark(); const climbW = o.hills === 'avoid' ? (walk ? 5 : 10) : 0;
+  const { base, fast, short, turn } = costs(walk, dark, climbW);
   const got = [];
   const add = (p, name) => {
     if (!p.length) return;
@@ -210,6 +245,7 @@ function plan1(a, b, o) {
     }
     got.push({ p, name, q, s });
   };
+  const main = searchBack(sa.node, sb.node, base, turn); if (!main.p.length) return { error: "Couldn't find a way between those two places." };
   const quick = search(sa.node, sb.node, fast, turn); if (!quick.length) return { error: "Couldn't find a way between those two places." };
   const tq = secsOf(quick, walk);
   // new streets, green ones or away from busy roads: lean towards them as far as the time allows (the minutes from the page, else a share longer)
@@ -217,15 +253,17 @@ function plan1(a, b, o) {
     const calm = o.goal === 'quiet';     // a quiet street isn't worth going round in circles for, so only the busy ones change much
     const good = calm ? notBusy : o.goal === 'new' ? (e) => !r.been[r.shape[e]] : dark ? (e) => (r.bits[e] & 8) && !(r.bits[e] & 16) : (e) => r.bits[e] & 8;
     const lim = o.mins != null ? tq + (o.mins * 60) / (o.bike === 'ebike' && !walk ? r.head.ebike[0] : 1) : tq * (1 + (o.extra || 25) / 100);
-    let lo = 0; let hi = 0.97; let best = null;
+    let lo = 0; let hi = 0.97; let best = null; let most = null;
     for (let z = 0; z < 5; z++) {
       const m = z === 0 ? hi : (lo + hi) / 2; const lean = (e) => base(e) * (good(e) ? 1 - m * (calm ? 0.2 : 1) : 1 + m * (calm ? 12 : 5)); lean.floor = base.floor * (1 - m * (calm ? 0.2 : 1));
-      const p = search(sa.node, sb.node, lean, turn); if (!p.length) break; const t = secsOf(p, walk);
+      // what's left at a lean of m is never less than in between what's left with no lean and with the most, in proportion
+      const k = m / 0.97; if (z === 0 && !calm) most = searchBack(sa.node, sb.node, lean, turn, 1);
+      const p = most && z === 0 ? most.p : search(sa.node, sb.node, lean, turn, calm ? (e) => main.rest(e) * (1 - m * 0.2) : (e) => main.rest(e) * (1 - k) + most.rest(e) * k); if (!p.length) break; const t = secsOf(p, walk);
       if (t <= lim) { let sc = 0; for (const e of p) if (calm ? !good(e) : good(e)) sc += (calm ? -1 : 1) * r.len[r.shape[e]]; if (!best || sc > best[0]) best = [sc, p]; lo = m; if (z === 0) break; } else hi = m;
     }
     if (best) add(best[1], o.goal === 'new' ? 'Most new streets' : calm ? 'Quietest' : 'Most park');
   }
-  add(search(sa.node, sb.node, base, turn), walk ? 'Best walk' : 'Best for you');
+  add(main.p, walk ? 'Best walk' : 'Best for you');
   add(quick, 'Fastest');
   add(search(sa.node, sb.node, short, turn), 'Shortest');
   // another way or two: the streets already used cost a little more each time round
@@ -233,7 +271,7 @@ function plan1(a, b, o) {
   const other = (e) => base(e) * mul[e]; other.floor = base.floor;
   for (let k = 0; k < 4 && got.length < 5; k++) {
     for (const g of got) for (const e of g.p) { if (mul[e] === 1) touched.push(e); mul[e] *= 1.18; }
-    const p = search(sa.node, sb.node, other, turn);
+    const p = search(sa.node, sb.node, other, turn, main.rest);
     if (p.length && secsOf(p, walk) <= Math.max(tq * 1.45, tq + 240)) add(p, 'Another way');
   }
   for (const e of touched) mul[e] = 1;
