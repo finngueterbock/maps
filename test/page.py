@@ -110,15 +110,19 @@ def repeats(p):
     check('repeats: no errors', not a.errs, a.errs[:3]); check('repeats: nothing fetched from anywhere else', not a.outside, a.outside[:3]); a.close()
 
 
+# a clock to wind on, what's been said, and a rider: put(m, off, secs, spd) and ride(to, pace) along the route
+CLOCK = """(() => { const real = Date.now.bind(Date); let ahead = 0; Date.now = () => real() + ahead; window.spoken = []; const was = window.say; window.say = (t) => { spoken.push(t); was(t); };
+      // you're m metres along the route and `off` to the right of it, `secs` after the last time
+      window.put = (m, off = 0, secs = 1, spd = 5) => { const { o, c } = S.nav || { o: S.res.options[S.sel], c: cumul(S.res.options[S.sel].line) }; const [x, y] = posAt(o.line, c, m); const b = ((bearingOf([x, y], posAt(o.line, c, m + 20)) + 90) * Math.PI) / 180;
+        ahead += secs * 1000; fromPhone('loc', { la: y + (off * Math.cos(b)) / 111320, lo: x + (off * Math.sin(b)) / (111320 * Math.cos((y * Math.PI) / 180)), acc: 5, spd, t: Date.now() }); };
+      window.ride = (to, pace = 1) => { const n = S.nav; const v = n.o.metres / n.o.secs / pace; for (let m = n.m; m < to; m += v * 2) put(m, 0, 2, v); }; })()"""
+
+
 def guiding(p):
     """a trip with the clock wound on: waiting, stops and new routes don't upset the arrival time, and it only speaks up when it should"""
     a = Page(p); _, h, to = two_places(a)
     a.loc(h['lat'], h['lon']); a.E("S.to = %s; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000)
-    a.E("""(() => { const real = Date.now.bind(Date); let ahead = 0; Date.now = () => real() + ahead; window.spoken = []; const was = window.say; window.say = (t) => { spoken.push(t); was(t); };
-      // you're m metres along the route and `off` to the right of it, `secs` after the last time
-      window.put = (m, off = 0, secs = 1, spd = 5) => { const { o, c } = S.nav || { o: S.res.options[S.sel], c: cumul(S.res.options[S.sel].line) }; const [x, y] = posAt(o.line, c, m); const b = ((bearingOf([x, y], posAt(o.line, c, m + 20)) + 90) * Math.PI) / 180;
-        ahead += secs * 1000; fromPhone('loc', { la: y + (off * Math.cos(b)) / 111320, lo: x + (off * Math.sin(b)) / (111320 * Math.cos((y * Math.PI) / 180)), acc: 5, spd, t: Date.now() }); };
-      window.ride = (to, pace = 1) => { const n = S.nav; const v = n.o.metres / n.o.secs / pace; for (let m = n.m; m < to; m += v * 2) put(m, 0, 2, v); }; })()""")
+    a.E(CLOCK)
     # standing 60 m from where the line starts, as in a big building
     a.E("put(5, 60, 1, 0); $('go').click()"); a.w(500); a.E("for (let i = 0; i < 60; i++) put(5, 60 + (i % 5), 1, 0)"); a.w(300)
     check('standing away from the line before setting off: no new route', a.E("S.nav.reroutes === 0 && !S.nav.going && !spoken.includes('Rerouting')"))
@@ -136,6 +140,54 @@ def guiding(p):
     a.E("ride(S.nav.m + 200, 1.5); keepNav()"); check('riding slower than planned: later, but not by all of it', 1.02 < a.E("paceNow(S.nav)") < 1.3, a.E("paceNow(S.nav)")); a.shot('guiding-late')
     k = a.E("(() => { const k = JSON.parse(localStorage.getItem('maps.nav')); return [k.act === S.nav.act, k.due === S.nav.due, k.going]; })()"); check('kept, in case the page starts again', k == [True, True, True], k)
     a.E("$('nav-end').click()"); a.w(1500); check('guiding: no errors', not a.errs, a.errs[:3]); a.close()
+
+
+def walks_and_marks(p):
+    """an e-bike there with the end on foot, bad roads and junctions kept away from, and slow zones"""
+    a = Page(p); _, h, to = two_places(a); a.loc(h['lat'], h['lon'])
+    a.E("S.to = %s; SET.mode = 'ebike'; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.w(500)
+    check('e-bike: a time to be there can be set', a.vis('by') and a.E("$('by-t').value") == '')
+    ride_ = a.E("S.res.options[0].secs"); walk_ = a.E("offPlan({ ...S.plan.body, mode: 'walk', bike: undefined, one: true }).then((r) => r.options[0].secs)")
+    # half way between riding it and walking it
+    t = a.E(f"clock(Date.now() + {(ride_ + walk_) / 2 + 300} * 1000)"); a.g.fill('#by-t', t); a.g.wait_for_function("S.by && S.res && S.res.by", timeout=60000); a.w(1500)
+    o = a.E("(({ name, secs, metres, change, steps }) => ({ name, secs, metres, change, n: steps.filter((s) => s.change).length }))(S.res.options[0])"); c = o['change']; print('     ', a.E("$('by-say').textContent"), '|', a.E("document.querySelector('#cards .sub').textContent"))
+    check('ride, then walk, and there in time', c and o['n'] == 1 and o['secs'] <= a.E('byLeft()') and c['walk'] > 240 and c['ride'] < ride_, [o['name'], round(o['secs'] / 60), round(c['ride'] / 60), round(c['walk'] / 60)]); a.shot('walk-the-end')
+    check('riding it all is there to compare', a.E("S.res.options.some((x) => x.name === 'Ride all the way')"))
+    a.E(CLOCK); a.E("$('go').click()"); a.w(500); m = c['m']
+    check('the time to walk is in the arrival time', abs(a.E("planSecs(S.nav.o, S.nav.o.metres) - S.nav.o.secs")) < 2 and abs(a.E(f"planSecs(S.nav.o, {m})") - c['ride']) < 2)
+    a.E("byAt = Date.now(); navMore(true)"); a.w(400); check('Walk now, in place of Fastest and Best', a.vis('nm-walk') and not a.vis('nm-fast')); a.shot('walk-pane'); a.E("navMore(false); byAt = Date.now() + 9e9")
+    a.E(f"ride({m} - 100)"); check('still riding just before the spot', a.E("!S.nav.onfoot")); a.E(f"ride({m} + 30)"); a.w(200)
+    check('told to leave the bike, once', a.E("S.nav.onfoot && spoken.filter((t) => /^Leave the bike here/.test(t)).length === 1"), a.E("spoken.filter((t) => /bike/.test(t))"))
+    a.E("window.was = S.nav.o; for (let i = 1; i <= 16; i++) put(S.nav.m, i * 9, 2, 1.4)"); a.g.wait_for_function("S.nav.o !== was", timeout=30000); check('off the route on foot: a walking route', a.E("!S.nav.o.change && S.nav.o.name.startsWith('Best walk')"), a.E("S.nav.o.name"))
+    a.E("$('nav-end').click()"); a.w(1200); a.E("$('done-skip').click()"); a.w(400); check('the time is forgotten after the trip', a.E("S.by") is None)
+    # running late: the spot moves on
+    a.loc(h['lat'], h['lon']); a.w(300)
+    a.E("Object.assign(S, { to: %s }); SET.mode = 'ebike'; S.by = Date.now() + %d; plan()" % (json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon'])), ((ride_ + walk_) / 2 + 300) * 1000)); a.g.wait_for_function("S.res && S.res.by && S.res.options[0].change", timeout=60000); a.w(800)
+    a.E("spoken.length = 0; $('go').click()"); a.w(300); a.E("ride(150); window.was = S.nav.o; S.by -= Math.min(600, was.change.walk * 0.5) * 1000; byAt = 0; put(S.nav.m + 8, 0, 2)"); a.g.wait_for_function("S.nav.o !== was", timeout=60000); a.w(300)
+    check('running late: ride further before walking', a.E("!S.nav.o.change || S.nav.o.change.walk < was.change.walk") and a.E("spoken.some((t) => /^Running late/.test(t))"), a.E("spoken.slice(-1)")); a.E("$('nav-end').click()"); a.w(1200)
+    a.E("$('done-skip').click()"); a.w(400)
+    # a bad road, marked afterwards by tapping the line of a ride
+    a.E("S.to = %s; SET.mode = 'fixie'; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.w(300)
+    a.E("window.old = S.res.options[0]; window.mid = posAt(old.line, cumul(old.line), old.metres / 2); $('sheet-x').click(); showRide({ id: 'x', t: Date.now(), mode: 'cycle', metres: old.metres, secs: old.secs, moving: old.secs, line: old.line, a: old.line[0], b: old.line[old.line.length - 1] })"); a.w(1200)
+    a.E("map.jumpTo({ center: mid, zoom: 16 })"); a.w(1200); check('a ride says it can be marked', a.vis('vw-tip')); x, y = a.E("(() => { const q = map.project(mid); return [q.x, q.y]; })()"); a.g.mouse.click(x, y); a.g.wait_for_function("marking && marking.got", timeout=20000); a.w(400)
+    a.g.click('#mark-kinds [data-k="road"]'); a.w(300); check('tapped: the road there', a.vis('mark') and a.E("SRC.markpick.features.length") > 0, a.E("$('mark-name').textContent + ', ' + $('mark-hint').textContent")); a.shot('mark'); a.g.click('#mark-ok'); a.w(500); check('marked, with a way back', a.E("marksNow().length") == 1 and a.vis('toast') and not a.vis('mark'), a.E("$('toast').textContent")); a.E("hideRide()")
+    on = "((o) => { const S_ = new Set(marksNow()[0].lines.flat().map(String)); return o.line.filter((q) => S_.has(String(q))).length; })"
+    a.E("S.res = null; S.to = %s; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000); b4, af = a.E(f"[{on}(old), {on}(S.res.options[0])]"); check('the next plan uses it less, or not at all', b4 > 0 and af < b4, f'{b4} points on it, then {af}')
+    a.E("$('sheet-x').click(); openOpt('routes')"); a.w(300); check('listed in Route options', a.E("$('marks-list').children.length") == 1, a.E("$('marks-text').textContent")); a.shot('marks-list'); a.g.click('#marks-list button'); a.w(1200); check('from there: shown, and removable', a.vis('mark-del') and a.vis('mark')); a.g.click('#mark-del'); a.w(300); check('removed', a.E("marksNow().length") == 0)
+    a.E("openOpt('routes')"); a.g.click('#marks-add'); a.g.wait_for_function("marking && ($('mark-name').textContent !== '…')", timeout=20000); check('Add: a road picked on the map', a.vis('mark') and not a.vis('opt'), a.E("$('mark-name').textContent")); a.E('app.back()'); check('back puts it away', not a.vis('mark'))
+    # a pin's flag: a junction
+    a.E("(async () => { const n = old.steps.find((s) => s.kind === 'turn' && s.m > 200); $('sheet-x').click(); showPin({ name: 'x', kind: 'Pin', lat: n.ll[1], lon: n.ll[0] }); })()"); a.w(700); check('a pin has a flag', a.vis('pin-mark')); a.g.click('#pin-mark'); a.g.wait_for_function("marking && marking.got", timeout=20000); a.w(200)
+    if a.E("!!marking.got.junction"): a.g.click('#mark-kinds [data-k="junction"]'); a.w(200); a.shot('mark-junction'); a.g.click('#mark-ok'); a.w(200); check('a junction marked', a.E("marksNow().some((m) => m.k === 'junction')"), a.E("marksNow()[0].name")); a.E("putMarks((M) => { for (const k of Object.keys(M)) delete M[k]; }, 'test')")
+    else: a.E('closeMark()')
+    # an e-bike ride with a steady crawl in the middle: asked about, remembered, then planned for; a later quick ride through clears it
+    a.E("""window.track = (v) => { const c = cumul(old.line); const pts = []; let t = Date.now() - 3e6; for (let m = 0; m < old.metres;) { const k = v(m / old.metres); const q = posAt(old.line, c, m); pts.push({ t, la: q[1], lo: q[0], acc: 5, spd: k / 3.6 }); m += k / 3.6; t += 1000; } return pts; }; 0""")
+    got = a.E("(() => { const c = crawls(track((f) => (f > 0.4 && f < 0.6 ? 13 : 21))); return [c.slow.length, c.slow[0] && c.slow[0].v, c.slow[0] && c.slow[0].metres / old.metres, crawls(track(() => 21)).slow.length, crawls(track((f) => (f > 0.4 && f < 0.6 ? 13 + 6 * Math.sin(f * 400) : 21))).slow.length]; })()")
+    check('a steady crawl is noticed, a steady ride or a stop-start one is not', got[0] == 1 and 12 < got[1] < 14 and 0.15 < got[2] < 0.25 and got[3] == 0 and got[4] == 0, got)
+    a.E("$('done').hidden = false; noticeSlow(track((f) => (f > 0.4 && f < 0.6 ? 13 : 21)))"); a.w(800); check('and asked about', a.vis('done-slow'), a.E("$('done-slow').textContent")); a.shot('slow-zone'); a.g.click('#slow-yes'); a.w(300)
+    slow = "offPlan(withMarks({ a: [old.line[0][1], old.line[0][0]], b: [old.line[old.line.length - 1][1], old.line[old.line.length - 1][0]], mode: 'cycle', bike: '%s' })).then((r) => Math.max(...r.options.map((o) => o.slow || 0)))"
+    check('then it counts on an e-bike, and only there', a.E(slow % 'ebike') > 100 and a.E(slow % 'fixie') == 0, a.E(slow % 'ebike'))
+    a.E("noticeSlow(track(() => 21))"); a.w(500); check('ridden quickly later: not slow after all', a.E(slow % 'ebike') < 60, a.E(slow % 'ebike'))
+    check('walks and marks: no errors', not a.errs, a.errs[:3]); a.close()
 
 
 def suggestions(a):
@@ -232,10 +284,11 @@ def options(p):
 
 with sync_playwright() as p:
     if '--pictures' in sys.argv: k = sys.argv.index('--pictures'); pictures(p, *sys.argv[k + 1:k + 3]); sys.exit(1 if bad else 0)
+    if '--marks' in sys.argv: walks_and_marks(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--guiding' in sys.argv: guiding(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--options' in sys.argv: options(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     repeats(p)
-    if not ONLY: options(p); guiding(p)
+    if not ONLY: options(p); guiding(p); walks_and_marks(p)
     if ONLY: print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     a = Page(p)
     check('opens with no errors', not a.errs, a.errs[:3])

@@ -30,8 +30,8 @@ async function api(path, body) {
 }
 const ll = (q, k) => (q.get(k) || '').split(',').map(Number);
 const LOCAL = {
-  '/api/plan': (q, b) => offPlan(b),
-  '/api/loop': (q, b) => offLoop(b),
+  '/api/plan': (q, b) => offPlan(withMarks(b)),
+  '/api/loop': (q, b) => offLoop(withMarks(b)),
   '/api/near': async (q) => { const [la, lo] = ll(q, 'll'); return (await offNear(la, lo)) || { name: '' }; },
   '/api/rides': () => rideList(true),
   '/api/new': (q, b) => offVisit(b.pts),
@@ -261,6 +261,7 @@ function layers() {
   add({ id: 'rides-hit', type: 'line', source: 'rides', paint: { 'line-color': '#000', 'line-width': 24, 'line-opacity': 0 } });
   add({ id: 'track', type: 'line', source: 'track', layout: line, paint: { 'line-color': cssv('--track'), 'line-width': 5, 'line-opacity': 0.95 } });
   pipLayers(); if (S.nav) navRoads(true);     // the look changed mid-trip (day to night): the guiding widths again
+  if (window.markLayers) markLayers();
 }
 // a small white dot with an arrow, pointing the way you leave each turn
 // the arrow inside a turn tag: which way you go
@@ -668,6 +669,7 @@ $('pin-save').onclick = () => { hidePin(); editPlace(pinAt, true); };
 $('pin-to').onclick = () => { S.to = pinAt; hidePin(); plan(); };
 $('pin-from').onclick = () => { S.from = pinAt; hidePin(); if (S.to) plan(); else openFind('to'); };
 map.on('click', (e) => {
+  if (Date.now() - heldAt >= 800 && markTap(e)) return;
   if (S.viewing) return;     // a ride is up: taps are for that
   if (Date.now() - heldAt < 800) return;     // the end of a hold, not a tap
   if (dockIsOpen()) { dockOpen(false); return; }
@@ -696,7 +698,9 @@ async function plan() {
   S.res = null; $('cards').replaceChildren(el('div', 'card', 'Working it out…')); $('go').disabled = true; $('nope').disabled = true; $('budget-gain').textContent = '';
   aMk.setLngLat([a.lon, a.lat]).addTo(map); if (b.loop) bMk.remove(); else bMk.setLngLat([b.lon, b.lat]).addTo(map); stopMarks();
   if (dockIsOpen()) dockOpen(false);
-  const n = ++S.planN; const body = { a: [a.lat, a.lon], b: [b.lat, b.lon], loop: b.loop || undefined, mode: MODE[SET.mode], bike: SET.mode === 'ebike' ? 'ebike' : 'fixie', goal: SET.goal, oneway: SET.oneway, hills: SET.hills, extra: SET.extra, mins: LEANS.includes(SET.goal) ? SET.mins : undefined, light: { on: 'dark', off: 'light' }[SET.night] };
+  if (S.by && S.by < Date.now()) S.by = null; const by = S.by && SET.mode === 'ebike' && !b.loop; showBy();
+  const n = ++S.planN; if (by) await bays(); if (n !== S.planN) return;
+  const body = { by: by ? byLeft() : undefined, a: [a.lat, a.lon], b: [b.lat, b.lon], loop: b.loop || undefined, mode: MODE[SET.mode], bike: SET.mode === 'ebike' ? 'ebike' : 'fixie', goal: SET.goal, oneway: SET.oneway, hills: SET.hills, extra: SET.extra, mins: LEANS.includes(SET.goal) ? SET.mins : undefined, light: { on: 'dark', off: 'light' }[SET.night] };
   if (S.stops.length) body.via = S.stops.map((p) => [p.lat, p.lon]);
   let r;
   const failed = (t) => { $('cards').replaceChildren(el('div', 'card', t)); setSrc('route', empty); setSrc('alts', empty); setSrc('turns', empty); };
@@ -708,7 +712,7 @@ async function plan() {
   nameStops(r.options, S.stops);
   S.res = r; S.plan = { id: `${new Date().toISOString().replace(/[:.]/g, '-')}`, body, a: { name: a.kind === 'Me' ? 'My location' : a.name, kind: a.kind }, b: { name: b.name, kind: b.kind }, stops: S.stops.length };
   log('planned', { options: r.options.length, took: r.took });
-  cards(); bayNote(); budgetGain(); choose(0, false); fit();
+  cards(); bayNote(); budgetGain(); byWords(r); choose(0, false); fit(); r.options.forEach(nameChange);
 }
 const stopMks = [];
 function stopMarks() {
@@ -716,7 +720,7 @@ function stopMarks() {
   S.stops.forEach((p, i) => stopMks.push(new maplibregl.Marker({ element: el('div', 'flag s', String(i + 1)) }).setLngLat([p.lon, p.lat]).addTo(map)));
 }
 // the planner marks where each stop is; it's said and shown with the stop's name
-function nameStops(os, list) { for (const o of os) for (const s of o.steps) if (s.kind === 'stop') { const p = list[s.stop]; if (p) s.onto = p.name; s.onto = s.onto || 'your stop'; s.text = /^Near /.test(s.onto) ? `Stop near ${s.onto.slice(5)}` : `Stop at ${s.onto}`; } }
+function nameStops(os, list) { for (const o of os) for (const s of o.steps) if (s.kind === 'stop' && !s.change) { const p = list[s.stop]; if (p) s.onto = p.name; s.onto = s.onto || 'your stop'; s.text = /^Near /.test(s.onto) ? `Stop near ${s.onto.slice(5)}` : `Stop at ${s.onto}`; } }
 const slim = (o) => ({ name: o.name, match: o.match, metres: o.metres, secs: o.secs, climb: o.climb, lanes: o.lanes, quiet: o.quiet, busy: o.busy, push: o.push, against: o.against, park: o.park, new: o.new, lights: o.lights, via: o.via, routes: o.routes, steps: o.steps.length });
 const fmtMin = (s) => (s < 3600 ? `${Math.max(1, Math.round(s / 60))}` : `${Math.floor(s / 3600)}h${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`);
 const fmtKm = (m) => (m < 950 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1)} km`);
@@ -731,7 +735,7 @@ function cards() {
     d.append(hills(o, scale)); d.onclick = () => choose(i, true); c.append(d);
   });
 }
-function cardSub(e, o) { e.textContent = `${fmtKm(o.metres)} · arrive ${clock(Date.now() + o.secs * 1000)}${o.via.length ? ` · ${o.via.slice(0, 2).join(', ')}` : ''}`; }
+function cardSub(e, o) { e.textContent = o.change ? changeSub(o) : `${o.slow > 80 ? `${fmtKm(o.slow)} slow zone · ` : ''}${fmtKm(o.metres)} · arrive ${clock(Date.now() + o.secs * 1000)}${o.via.length ? ` · ${o.via.slice(0, 2).join(', ')}` : ''}`; }
 setInterval(() => { if (S.res && !$('sheet').hidden) for (const e of document.querySelectorAll('#cards .sub')) if (S.res.options[e.dataset.i]) cardSub(e, S.res.options[e.dataset.i]); }, 30000);
 // the height along each way, all cards on the same scale so they compare at a glance
 function hillScale(os) {
@@ -764,7 +768,7 @@ $('cards').addEventListener('scrollend', () => { clearTimeout(swipeT); swiped();
 const feats = (o, c = o.line) => ({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: c } }] });
 let drawAnim = 0;
 function choose(i, tapped) {
-  S.sel = i; const o = S.res.options[i];
+  S.sel = i; const o = S.res.options[i]; showChange(o);
   [...$('cards').children].forEach((c, j) => c.classList.toggle('on', j === i));
   if (tapped) { if (tapped !== 'swipe') $('cards').children[i].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); N.buzz('12'); log('choose', { i, name: o.name, by: tapped === 'swipe' ? 'swipe' : 'tap' }); }
   setSrc('alts', { type: 'FeatureCollection', features: S.res.options.flatMap((x, j) => (j === i ? [] : [{ type: 'Feature', properties: { i: j }, geometry: { type: 'LineString', coordinates: x.line } }])) });
@@ -856,13 +860,13 @@ async function bays() {
   return BAYS;
 }
 function showBays() {
-  const on = SET.mode === 'ebike'; if (on) bays();
+  const on = SET.mode === 'ebike'; if (on) bays(); if (window.showZones) showZones();
   for (const id of ['bays', 'bays-p']) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
 }
 // in e-bike mode: how far the nearest bay is from where you're going
 async function bayNote() {
   const n = $('bay-note'); n.hidden = true;
-  if (SET.mode !== 'ebike' || !S.to) return;
+  if (SET.mode !== 'ebike' || !S.to || S.by) return;
   const all = await bays(); if (!all || SET.mode !== 'ebike' || !S.to) return;
   const b = [S.to.lon, S.to.lat]; let best = Infinity; let at = null;
   for (const p of all) { if (Math.abs(p[1] - b[1]) > 0.02) continue; const d = dist(b, p); if (d < best) { best = d; at = p; } }
@@ -877,7 +881,7 @@ async function bayNote() {
 }
 function clearPlan() {
   if (SET.mode !== FRESH.mode || SET.goal !== FRESH.goal) { Object.assign(SET, FRESH); save(); showBays(); }
-  S.res = null; S.planN++; S.stops = []; stopMarks(); $('sheet').hidden = true; document.body.classList.remove('planning'); streetsFade(false); setSrc('route', empty); setSrc('turns', empty); setSrc('alts', empty); aMk.remove(); bMk.remove();
+  S.by = null; showChange(null); S.res = null; S.planN++; S.stops = []; stopMarks(); $('sheet').hidden = true; document.body.classList.remove('planning'); streetsFade(false); setSrc('route', empty); setSrc('turns', empty); setSrc('alts', empty); aMk.remove(); bMk.remove();
   $('where-text').textContent = 'Where to?'; suggest();
 }
 $('sheet-x').onclick = () => { log('tap', { b: 'close plan' }); clearPlan(); S.to = null; S.from = null; };
@@ -958,9 +962,10 @@ function glide(to) {
 const ROT = { left: -90, right: 90, 'slight left': -45, 'slight right': 45, 'sharp left': -135, 'sharp right': 135, uturn: 180 };
 // the trip being guided is kept on the phone too, so it carries on if the page has to start again mid-ride
 const NAVKEY = 'maps.nav';
-function keepNav() { const n = S.nav; if (!n) { localStorage.removeItem(NAVKEY); return; } try { localStorage.setItem(NAVKEY, JSON.stringify({ o: n.o, first: n.first, started: n.started, reroutes: n.reroutes, left: n.left, act: n.act, due: n.due, going: n.going, to: S.to, plan: S.plan })); } catch { /* too big: no matter */ } }
+function keepNav() { const n = S.nav; if (!n) { localStorage.removeItem(NAVKEY); return; } try { localStorage.setItem(NAVKEY, JSON.stringify({ o: n.o, first: n.first, started: n.started, reroutes: n.reroutes, left: n.left, act: n.act, due: n.due, going: n.going, onfoot: n.onfoot, by: S.by, to: S.to, plan: S.plan })); } catch { /* too big: no matter */ } }
 function go() {
   const o = S.res.options[S.sel]; const p = S.plan;
+  if (o.onfoot) { SET.mode = 'walk'; Object.assign(p.body, { mode: 'walk', bike: undefined, by: undefined }); showBays(); } else if (!o.change) p.body.by = undefined;     // walking it all, or riding it all after all
   S.nav = { o, first: o, c: cumul(o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: Date.now(), reroutes: 0, left: S.stops.slice(), act: 0, due: 0, going: false };
   const meta = { kind: 'nav', plan: p.id, mode: SET.mode, goal: SET.goal, oneway: SET.oneway, lite: lite(), saver: SAVER.on, a: p.a, b: p.b, to: [S.to.lat, S.to.lon], option: { name: o.name, match: o.match, secs: o.secs, metres: o.metres, line: o.line, steps: o.steps, via: o.via } };
   guideScreen(o); startRecording(meta); keepNav();
@@ -970,8 +975,8 @@ function go() {
 }
 // back into a trip after the page started again (the ride itself never stopped)
 function resumeNav(k, info) {
-  S.to = k.to; S.plan = k.plan; S.res = null;
-  S.nav = { o: k.o, first: k.first || k.o, c: cumul(k.o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: k.started, reroutes: k.reroutes || 0, left: k.left || [], act: k.act || 0, due: k.due || 0, going: !!k.going };
+  S.to = k.to; S.plan = k.plan; S.res = null; S.by = k.by || null; if (k.o.change && !k.onfoot) showChange(k.o);
+  S.nav = { o: k.o, first: k.first || k.o, c: cumul(k.o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: k.started, reroutes: k.reroutes || 0, left: k.left || [], act: k.act || 0, due: k.due || 0, going: !!k.going, onfoot: !!k.onfoot };
   S.ride = { started: info.started, metres: info.metres || 0, secs: 0, meta: { kind: 'nav' } }; $('rec').hidden = false; $('record').classList.add('on');
   guideScreen(k.o); log('nav resumed', { option: k.o.name, ago: Math.round((Date.now() - k.started) / 1000) });
   showStep(); if (S.me) navStep(S.me);
@@ -999,7 +1004,7 @@ function showStep() {
   $('turn-then').textContent = s.then || (s.kind === 'turn' ? s.text.split(' onto')[0] : '');
   drawBend($('arrow'), s); $('arrow2').toggleAttribute('hidden', !s.then); if (s.then) drawBend($('arrow2'), n.o.steps[n.o.steps.indexOf(s) + 1] || s);
   $('turn').classList.toggle('soon', togo < 60 && s.kind !== 'arrive');
-  const left = n.o.secs * Math.max(0, 1 - n.m / n.o.metres) * paceNow(n);
+  const left = Math.max(0, n.o.secs - planSecs(n.o, n.m)) * paceNow(n);
   $('nav-left').textContent = fmtMin(left); $('nav-min').hidden = left >= 3600; $('nav-eta').textContent = clock(Date.now() + left * 1000); $('nav-km').textContent = ((n.o.metres - n.m) / 1000).toFixed(1);
   n.late = Math.round(n.act - n.due);
   guideNote(s, togo, left);
@@ -1031,7 +1036,7 @@ function countPace(n, on) {
   if (!n.going || !on || was === null) return;
   const dm = n.m - was; n.halt = dm > 1 ? 0 : (n.halt || 0) + dt; if (n.halt > 90) return;
   if (dm > 60 + 15 * dt) return;     // a jump along the line (a short cut), not riding
-  n.act += dt; n.due += (n.o.secs * dm) / n.o.metres;
+  n.act += dt; n.due += planSecs(n.o, n.m) - planSecs(n.o, was);
 }
 function navStep(p) {
   const n = S.nav; const at = [p.lo, p.la];
@@ -1044,6 +1049,7 @@ function navStep(p) {
   if (pr.d < 30 || !good) { n.i = pr.i; n.m = Math.max(n.m, pr.m); n.offSince = 0; }
   else if (!n.offSince) n.offSince = Date.now();
   countPace(n, !n.offSince);
+  if (n.o.change && !n.onfoot && !n.offSince && n.m >= n.o.change.m - 15) footNow('there');
   shine();
   $('nav-speed').textContent = p.spd >= 0 ? Math.round(p.spd * 3.6) : '—';
   { const k = p.spd >= 0 ? p.spd * 3.6 : -1; const c = k < 0 ? '' : k < 15 ? 's0' : k < 20 ? 's1' : k < 25 ? 's2' : 's3'; const e = $('speed'); if (!e.classList.contains(c)) { e.classList.remove('s0', 's1', 's2', 's3'); if (c) e.classList.add(c); } }
@@ -1058,11 +1064,12 @@ function navStep(p) {
   const key = `${s.m}`;
   if (s.kind !== 'arrive') {
     if (togo < far && togo > near * 1.6 && !n.said[`${key}f`]) { n.said[`${key}f`] = 1; say(`In ${roundM(togo)}, ${lower(s.text)}`); }
-    if (togo < near && !n.said[`${key}n`]) { n.said[`${key}n`] = 1; n.said[`${key}f`] = 1; say(s.text + (s.then ? `, ${s.then}` : '')); if (buzzy()) N.buzz(/left/.test(s.mod) ? '90,120,90' : /right/.test(s.mod) ? '90,120,90,120,90' : '200'); }
+    if (togo < near && !n.said[`${key}n`] && !s.change) { n.said[`${key}n`] = 1; n.said[`${key}f`] = 1; say(s.text + (s.then ? `, ${s.then}` : '')); if (buzzy()) N.buzz(/left/.test(s.mod) ? '90,120,90' : /right/.test(s.mod) ? '90,120,90,120,90' : '200'); }
   } else if (togo < 25) { arrive(); return; }
   // a new route once you've been off this one for 7 s, and only if you've moved since you set off or since the last one: standing
   // in a building or a park, the line can start further away than that
   if (n.offSince && Date.now() - n.offSince > 7000 && Date.now() - n.lastReroute > 15000 && !n.asking && dist(n.turnedAt || n.from, at) > 40) reroute(p);
+  else byCheck(p);
   if (n.follow) camera(on ? { ...p, lo: ll[0], la: ll[1], brg, spd: Math.max(p.spd || 0, 2), snap: true } : p);
 }
 const roundM = (m) => (m > 150 ? `${Math.round(m / 50) * 50} metres` : `${Math.round(m / 10) * 10} metres`);
@@ -1089,13 +1096,13 @@ async function reroute(p) {
       const tot = n.c[n.c.length - 1]; via = [];
       for (let k = 1; k <= 4; k++) { const m = n.m + 300 + ((tot - n.m - 300) * k) / 5; if (m < tot - 200) { const j = n.c.findIndex((x) => x >= m); if (j > 0) via.push([n.o.line[j][1], n.o.line[j][0]]); } }
     }
-    const r = await api('/api/plan', { ...S.plan.body, loop: undefined, mins: S.plan.body.loop ? undefined : S.plan.body.mins, a: [p.la, p.lo], via });
+    const r = await api('/api/plan', { ...onward(S.plan.body), loop: undefined, mins: S.plan.body.loop ? undefined : S.plan.body.mins, a: [p.la, p.lo], via });
     if (S.nav !== n || n.o !== old || r.error || !r.options) return;     // ended, or you've asked for another way meanwhile
     if (!n.offSince) { log('reroute not needed'); return; }     // back on the line before it came
     if (S.plan.body.loop) for (const o of r.options) o.steps = o.steps.filter((x) => x.kind !== 'stop');
     nameStops(r.options, keep); n.left = keep;
     const o = r.options.find((x) => x.name.startsWith(n.o.name.split(',')[0])) || r.options[0];
-    Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); n.turnedAt = [p.lo, p.la]; showStep(); keepNav(); sayNext();
+    Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); n.turnedAt = [p.lo, p.la]; showChange(o); nameChange(o); showStep(); keepNav(); sayNext();
     log('rerouted', { ms: Date.now() - n.lastReroute, away: !!S.away });
   } catch (e) { log('reroute failed', { e: String(e) }); /* keep the old line; try again in a bit */ } finally { if (n.asking === mine) n.asking = null; }
 }
@@ -1116,7 +1123,7 @@ function navFill() {
   for (const [id, on] of [['nm-theme', dark], ['nm-lite', lite()], ['nm-voice', SET.voice], ['nm-3d', SET.d3 && !lite()]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', on); }
   $('nm-voice').querySelector('use').setAttribute('href', SET.voice ? '#i-voice' : '#i-mute');
   $('nm-fast').classList.toggle('on', /fastest/i.test(n.o.name)); $('nm-best').classList.toggle('on', /^best/i.test(n.o.name));
-  for (const id of ['nm-fast', 'nm-best']) $(id).disabled = loop;
+  const part = !!n.o.change && !n.onfoot; for (const id of ['nm-fast', 'nm-best']) { $(id).disabled = loop; $(id).hidden = part; } $('nm-walk').hidden = !part;     // riding, with a walk to come
   $('nm-skip').hidden = !navStopsAhead().length;
   navSoFar(); clearInterval(navTick); navTick = setInterval(() => { if (!navOpen()) { clearInterval(navTick); return; } navSoFar(); if (Date.now() - navTouch > 12000 && S.me && S.me.spd > 2) navMore(false); }, 1000);     // left open while riding: the map comes back by itself
 }
@@ -1160,23 +1167,19 @@ function navStopsAhead() { const n = S.nav; if (!n) return []; return (n.left ||
 $('nm-fast').onclick = () => { log('tap', { b: 'quickest from here' }); navMore(false); navReplan(navStopsAhead().map((x) => x.p), 'fast', 'Finding the fastest way'); };
 $('nm-best').onclick = () => { log('tap', { b: 'best from here' }); navMore(false); navReplan(navStopsAhead().map((x) => x.p), 'best', 'Finding the best way for you'); };
 $('nm-skip').onclick = () => { const a = navStopsAhead(); log('tap', { b: 'skip stop' }); navMore(false); navReplan(a.slice(1).map((x) => x.p), null, `Skipping ${a[0].p.name}`); };
-$('nm-bad').onclick = () => {
-  const n = S.nav; if (!S.me) return; const st = n.o.steps.filter((x) => x.m <= n.m + 4).pop(); const street = st ? st.onto : '';
-  N.send('feedback', `${S.plan.id}-bad-${Date.now()}`, JSON.stringify({ plan: S.plan.id, kind: 'bad road', at: [S.me.la, S.me.lo], m: Math.round(n.m), street, option: n.o.name }));
-  log('bad road', { street }); navMore(false); toast(`Noted${street && !/^the /.test(street) ? `: ${street}` : ''}. Thanks`, 2500);
-};
+$('nm-bad').onclick = () => { log('tap', { b: 'bad road' }); navMore(false); markHere(); };
 // plan again from where you are: with the stops given, keeping to the same kind of way unless asked for another
 async function navReplan(left, want, words) {
   const n = S.nav; if (!n || !S.me) { toast('Waiting for your location'); return; }
   say(words); toast(`${words}…`, 2500);
   try {
-    const r = await api('/api/plan', { ...S.plan.body, loop: undefined, mins: S.plan.body.mins, a: [S.me.la, S.me.lo], b: [S.to.lat, S.to.lon], via: left.map((x) => [x.lat, x.lon]) });
+    const r = await api('/api/plan', { ...onward(S.plan.body), loop: undefined, mins: S.plan.body.mins, a: [S.me.la, S.me.lo], b: [S.to.lat, S.to.lon], via: left.map((x) => [x.lat, x.lon]) });
     if (S.nav !== n) return;
     if (r.error || !r.options) { toast(r.error || "Couldn't plan that", 3500); return; }
     nameStops(r.options, left); n.left = left;
     const pick = want === 'fast' ? r.options.find((x) => /fastest/i.test(x.name)) || r.options.reduce((x, y) => (y.secs < x.secs ? y : x)) : want === 'best' ? r.options.find((x) => /^best/i.test(x.name)) : r.options.find((x) => x.name.startsWith(n.o.name.split(',')[0]));
     const o = pick || r.options[0];
-    Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); showStep(); keepNav();
+    Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); showChange(o); nameChange(o); showStep(); keepNav();
     log('nav replanned', { want, stops: left.length, option: o.name, secs: o.secs, offline: !!r.offline }); say(`${fmtMin(o.secs)} minutes`);
     if (S.me) navStep(S.me);
   } catch { toast("Couldn't plan that", 3500); }
@@ -1188,7 +1191,7 @@ function arrive() {
 }
 $('nav-end').onclick = () => { log('tap', { b: 'end nav' }); endNav('ended'); };
 function endNav(why) {
-  const n = S.nav; if (!n) return; S.nav = null; keepNav(); glideStop(); navRoads(false); clearInterval(navTick); navAt = null; $('navsheet').style.transform = ''; document.body.classList.remove('nav-open'); if (S.me) me.setLngLat([S.me.lo, S.me.la]); $('hud').hidden = true; document.body.classList.remove('navigating'); N.awake(false); shine(); phoneGuide(false);
+  const n = S.nav; if (!n) return; S.nav = null; keepNav(); glideStop(); navRoads(false); clearInterval(navTick); navAt = null; $('navsheet').style.transform = ''; document.body.classList.remove('nav-open'); if (S.me) me.setLngLat([S.me.lo, S.me.la]); $('hud').hidden = true; document.body.classList.remove('navigating'); showChange(null); N.awake(false); shine(); phoneGuide(false);
   map.easeTo({ pitch: 0, bearing: 0, duration: 600 }); setSrc('done', empty); streetsVis();
   stopRecording(why, n);
 }
@@ -1240,6 +1243,7 @@ function finished(id, r, nav) {
   // from setting off to getting there: standing about at either end isn't the trip (the same as in your rides)
   const trip = pts.length > 1 ? trimEnds(pts) : pts; const all = Math.round(r.started ? (Date.now() - r.started) / 1000 : pts.length > 1 ? (pts[pts.length - 1].t - pts[0].t) / 1000 : 0);
   const secs = trip.length > 1 && trip.length < pts.length ? Math.round((trip[trip.length - 1].t - trip[0].t) / 1000) : all;
+  S.lastMode = nav && nav.onfoot && !nav.footAt ? 'walk' : (r.meta || {}).mode; $('done-slow').hidden = true; $('done-tip').hidden = pts.length < 2;
   hideRide(); setSrc('track', { type: 'FeatureCollection', features: pts.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map((p) => [p.lo, p.la]) } }] : [] });
   let same = null;
   if (nav) {
@@ -1249,7 +1253,7 @@ function finished(id, r, nav) {
   const st = $('done-stats'); st.replaceChildren();
   const box = (b, s) => { const d = el('div'); d.append(el('b', '', b), el('small', '', s)); st.append(d); };
   box((m / 1000).toFixed(1), 'km'); box(fmtMin(secs), secs < 3600 ? 'min' : 'time'); box(moving > 30 ? (m / moving * 3.6).toFixed(1) : '—', 'km/h moving');
-  $('done-match').textContent = nav ? `${same === null ? '' : `${same}% on the planned route. `}Planned ${fmtMin(nav.first.secs)} min, took ${fmtMin(secs)}.` : `${pts.length} points recorded.`;
+  $('done-match').textContent = nav ? `${same === null ? '' : `${same}% on the planned route. `}Planned ${fmtMin(nav.first.secs)}${nav.first.secs < 3600 ? ' min' : ''}, took ${fmtMin(secs)}.` : `${pts.length} points recorded.`;
   $('ask-route').hidden = !nav; verdict = null; reasons.clear(); $('note').value = '';
   [...$('verdict').children, ...$('reasons').children].forEach((b) => b.classList.remove('on'));
   doneCtx = { id, nav: nav ? { plan: S.plan && S.plan.id, option: nav.first.name, planned: nav.first.secs, metres: nav.first.metres, reroutes: nav.reroutes, late: nav.late } : null, metres: Math.round(m), secs, waited: all - secs, moving: Math.round(moving), top: Math.round(top * 36) / 10, same };
@@ -1258,6 +1262,7 @@ function finished(id, r, nav) {
   if (pts.length > 1) { let w = 180; let s = 90; let e = -180; let n = -90; for (const p of pts) { w = Math.min(w, p.lo); e = Math.max(e, p.lo); s = Math.min(s, p.la); n = Math.max(n, p.la); } map.fitBounds([[w, s], [e, n]], { padding: { top: 80, bottom: $('done').getBoundingClientRect().height + 30, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 }); }
   log('finished', doneCtx);
   $('done-new').hidden = true; setSrc('fresh', empty);
+  if (S.lastMode === 'ebike') noticeSlow(nav && nav.footAt ? pts.filter((p) => p.t < nav.footAt) : pts).catch((e) => log('slow zones failed', { e: String(e) }));
   if (pts.length > 5) {
     keepRide(id, pts, r && r.meta);
     if (m > 300) rideList(true).then((list) => { const t = tripRank(list, list.find((x) => x.id === String(id))); if (t && !$('done').hidden) { $('done-match').textContent += ` ${t}.`; doneCtx.rank = t; } }).catch(() => {});
@@ -1271,7 +1276,7 @@ function finished(id, r, nav) {
 }
 for (const b of $('verdict').children) b.onclick = () => { verdict = b.dataset.v; [...$('verdict').children].forEach((x) => x.classList.toggle('on', x === b)); N.buzz('10'); };
 for (const b of $('reasons').children) b.onclick = () => { const r = b.dataset.r; if (reasons.has(r)) reasons.delete(r); else reasons.add(r); b.classList.toggle('on', reasons.has(r)); };
-function closeDone() { $('done').hidden = true; document.body.classList.remove('finished'); setSrc('track', empty); setSrc('fresh', empty); setSrc('plan', empty); clearPlan(); S.to = null; S.from = null; }
+function closeDone() { closeMark(); setSrc('markpick', empty); $('done').hidden = true; document.body.classList.remove('finished'); setSrc('track', empty); setSrc('fresh', empty); setSrc('plan', empty); clearPlan(); S.to = null; S.from = null; }
 $('done-send').onclick = () => {
   if (!doneCtx) { closeDone(); return; }
   N.send('feedback', `${doneCtx.id || Date.now()}-after`, JSON.stringify({ ...doneCtx, verdict, reasons: [...reasons], note: $('note').value.trim() }));
@@ -1348,18 +1353,18 @@ function viewOn(title, sub, list, from) {
   map.fitBounds(boxOf(list), { padding: { top: 90, bottom: $('viewing').getBoundingClientRect().height + 60, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 });
 }
 function showRide(r, rank, from) {
-  hideRide(); setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = false; $('vw-gpx').onclick = () => shareGpx(r); $('viewing').hidden = false; viewSpeed(r);
+  hideRide(); S.viewRide = r; $('vw-tip').hidden = false; setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = false; $('vw-gpx').onclick = () => shareGpx(r); $('viewing').hidden = false; viewSpeed(r);
   viewOn(rideTitle(r), `${rideBits(r, '')}${kmh(r) ? ` · ${kmh(r).toFixed(1)} km/h` : ''}${rank ? `. ${rank}` : ''}`, [r], from); log('ride shown', {});
 }
 function showRides(list, what, from) {
-  hideRide(); S.allRides = list; setSrc('rides', { type: 'FeatureCollection', features: list.map(lineOf) }); $('vw-gpx').hidden = true;
+  hideRide(); S.allRides = list; $('vw-tip').hidden = true; setSrc('rides', { type: 'FeatureCollection', features: list.map(lineOf) }); $('vw-gpx').hidden = true;
   viewOn(nWay(list), `${what}. Tap one to see it`, list, from); log('rides shown', { n: list.length });
 }
 map.on('click', 'rides-hit', (e) => {
   const list = S.allRides; const r = list && e.features[0] && list.find((x) => x.id === e.features[0].properties.id); if (!r) return;
   const [what, from] = [$('vw-sub').textContent.replace(/\. Tap.*/, ''), S.viewFrom]; showRide(r, tripRank(RIDES || list, r), () => showRides(list, what, from));
 });
-function hideRide() { viewSpeed(null); S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
+function hideRide() { closeMark(); viewSpeed(null); S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
 function viewBack() { const f = S.viewFrom; hideRide(); if (f) f(); }
 $('vw-x').onclick = viewBack;
 $('rides-open').onclick = openRides;
@@ -1578,6 +1583,8 @@ async function offPlan(body) {
   if (!(await offLoad('route'))) throw new Error('no route data');
   await offBeen(); const r = await offCall('plan', body); log('plan', { ms: r.ms, error: r.out.error, options: r.out.options && r.out.options.length }); return r.out;
 }
+// the road and junction at a spot, for marking (marks.js)
+async function streetHere(la, lo) { if (!(await offLoad('route'))) return null; return (await offCall('street', [la, lo])).out; }
 async function offLoop(body) {
   if (!(await offLoad('route'))) throw new Error('no route data');
   await offBeen(); const r = await offCall('loop', body); log('round trip', { ms: r.ms, error: r.out.error, options: r.out.options && r.out.options.length }); return r.out;
@@ -1732,6 +1739,7 @@ let toastT;
 // with `what`, a button on it that does `f`
 function toast(t, ms = 2600, what, f) { const e = $('toast'); e.textContent = t; if (what) { const b = el('button', '', what); b.type = 'button'; b.onclick = () => { e.hidden = true; log('tap', { b: 'toast', what }); f(); }; e.append(b); } e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, ms); }
 app.back = () => {
+  if (marking) { closeMark(); return true; }
   if (!$('opt').hidden) { closeOpt(); return true; }
   if (!$('place-edit').hidden) { closeEdit(); return true; }
   if (!$('places').hidden) { $('places').hidden = true; return true; }

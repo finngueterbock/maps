@@ -14,7 +14,7 @@ function fillOpts() {
   for (const b of $('theme').children) b.classList.toggle('on', b.dataset.t === SET.theme); for (const b of $('lite').children) b.classList.toggle('on', b.dataset.v === liteSet());
   for (const k of ['voice', 'buzz', 'oneway', 'd3', 'streets', 'float']) $(k).checked = SET[k];
   $('lite-now').textContent = SAVER.on && SET.saver && !SET.lite ? (lite() ? "On, because your phone's battery saver is." : "Off until your phone's battery saver next comes on.") : ''; $('lite-now').hidden = !$('lite-now').textContent;
-  showSegs(); showPals(); showCity(); showData(); showUpdSet();
+  fillMarks(); showSegs(); showPals(); showCity(); showData(); showUpdSet();
 }
 // the page itself: each row with what it's set to
 function showSettings() {

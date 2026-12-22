@@ -102,3 +102,13 @@ It's matched against each cycle route relation's `ref`, `name`, `network`, `cycl
 ## Trying it before publishing
 
 Build the data on your computer and try it in a browser (see [development.md](development.md)), or just run the Release workflow: a release that isn't right can be deleted from the Releases page, and the app keeps using the data it has until a newer one comes out.
+
+## Slow zones
+
+Hire e-bikes are slowed down in some places, often parks. `web/slowzones.json` lists the ones we know of, for every city together: a name and an outline as `[lon, lat]` points (from OpenStreetMap). They only count for e-bike trips, main roads through them are left out, and a route goes round when that's quicker or nearly as quick.
+
+```json
+[{"name": "Some Park", "ring": [[2.18, 41.38], [2.19, 41.38], [2.19, 41.39]]}]
+```
+
+Some operators publish theirs as `geofencing_zones` in a GBFS feed ([list of feeds](https://github.com/MobilityData/gbfs/blob/master/systems.csv)). In London none do, so the list is short. The app adds to it: it asks about a long steady crawl on an e-bike ride, and drops a zone you've ridden through quickly.

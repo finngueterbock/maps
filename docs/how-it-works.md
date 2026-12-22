@@ -54,6 +54,7 @@ The formats are in [data-format.md](data-format.md).
 | `loop` | round trips of a given length from a place |
 | `find` | search, nearest first |
 | `near` | the name of what's at a point |
+| `street` | the road and the junction at a point, for marking |
 | `been`, `visit`, `streets` | which streets your rides have covered, and how much of a new ride was new |
 
 Planning is A\* over the edges with a precomputed lower bound for each cost, and turn costs from the bearings. A trip across town takes well under a second on a phone, and one right across a city the size of London a few seconds.

@@ -577,3 +577,16 @@ body:not(.map-ready) .maplibregl-ctrl-attrib { visibility: hidden; }
 .hits-clear { justify-content: center; color: var(--muted); font-size: 14px; font-weight: 600; }
 .opt-part .set:has(.seg button:nth-child(3)) { flex-direction: column; align-items: stretch; } .opt-part .set .seg:has(button:nth-child(3)) { display: flex; } .opt-part .set .seg:has(button:nth-child(3)) button { flex: 1; }
 body.navigating #toast { top: calc(var(--top) + 150px); }     /* clear of the next turn */
+/* walk the end of it: the time to be there by, under the bike in e-bike mode */
+.by-row { display: flex; align-items: center; gap: 10px; margin: 2px 0 8px; padding: 6px 8px 6px 14px; border-radius: 18px; border: 1px solid var(--line); min-height: 48px; }
+.by-row[hidden] { display: none; } .by-row .ic { flex: none; color: var(--muted); } #by-say { flex: 1; font-size: 13.5px; line-height: 1.25; color: var(--muted); }
+.by-row.on { border-color: var(--accent); } .by-row.on #by-say { color: var(--text); font-weight: 600; } .by-row.on > .ic { color: var(--accent); }
+.by-time { position: relative; flex: none; display: grid; place-items: center; min-width: 88px; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); } .by-time b { font: 700 14px var(--ui); white-space: nowrap; } .by-row.on .by-time { border-color: transparent; background: var(--haze); } .by-row.on .by-time b { font: 750 18px var(--display); }
+.by-time input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; } .by-row .round { width: 36px; height: 36px; flex: none; }
+.flag.s.walk .ic { width: 15px; height: 15px; }
+/* marking a road or a junction */
+body.marking #viewing, body.marking #done, body.marking #dock, body.marking #sheet { visibility: hidden; }
+#mark .chips { margin-top: 10px; gap: 8px; } #mark .chips button { flex: 1; height: 42px; white-space: nowrap; } #mark .chips button:disabled { opacity: .4; } #mark-kinds[hidden], #mark .pill[hidden] { display: none; }
+.tip { margin: 6px 0 2px; font-size: 13px; color: var(--muted); } .tip[hidden] { display: none; }
+.new-box.slow { border-color: #f59e0b; } .new-box .row { display: flex; gap: 8px; margin-top: 8px; } .new-box[hidden] { display: none; }
+.marks-list { list-style: none; margin: 0; padding: 0; max-height: 34vh; overflow-y: auto; } .mark-row { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 48px; text-align: left; } .mark-row b { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mark-row small { color: var(--muted); } .mark-row i { width: 10px; height: 10px; border-radius: 50%; background: #e11d48; flex: none; } .mark-row i.slow { background: #f59e0b; }

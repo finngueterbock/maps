@@ -178,7 +178,7 @@ function isDark(ts = Date.now() / 1000, la0 = RT ? RT.head.lat0 : 51.5, lo0 = RT
   return Math.asin(Math.sin(la) * Math.sin(de) + Math.cos(la) * Math.cos(de) * Math.cos(ha)) / D2R < -4;
 }
 // seconds for a path as the times are worked out (before the e-bike and time of day), to compare options
-function secsOf(p, walk) { let t = 0; for (const e of p) t += F16[walk ? RT.wt[e] : RT.t[e]]; return t; }
+function secsOf(p, walk) { let t = 0; for (const e of p) t += F16[walk ? RT.wt[e] : RT.t[e]]; if (!walk && RT.marked && RT.marked.length) for (const e of p) t += RT.slow[e] / RT.head.ebike[0]; return t; }
 const notBusy = (e) => (RT.bits[e] & 7) !== 2;     // kind 2: main and other busy roads
 function describe(p, walk, ebike, dark) {
   const r = RT; let metres = 0; let climb = 0; let t = 0; let fresh = 0; const L = (e) => r.len[r.shape[e]]; const kinds = [0, 0, 0, 0, 0, 0]; let park = 0; let unlit = 0;
@@ -188,11 +188,12 @@ function describe(p, walk, ebike, dark) {
   }
   if (!walk) { const T = r.head.timeTurn; for (let i = 1; i < p.length; i++) { const a = ((deg(r.bo[p[i]]) - deg(r.bi[p[i - 1]]) + 540) % 360) - 180; if (a < -50) t += T[0]; else if (a > 50) t += T[1]; } t += r.head.start; }
   if (ebike && !walk) t = t * r.head.ebike[0] - climb * r.head.ebike[1];
+  let slow = 0; if (ebike && !walk && r.marked && r.marked.length) for (const e of p) if (r.slow[e]) { t += r.slow[e]; slow += L(e); }     // slow zones
   if (!walk) { const h = hourNow(); const b = r.head.bands.findIndex(([lo, hi]) => lo <= h && h < hi); if (b >= 0) t *= r.head.tod[b]; }
   const via = []; for (const e of p) { const n = r.head.names[r.name[r.shape[e]]]; if (!n) continue; if (via.length && via[via.length - 1][0] === n) via[via.length - 1][1] += L(e); else via.push([n, L(e)]); }
   const ls = via.map((x) => x[1]).sort((a, b) => b - a); const cut = Math.max(120, ls.length ? ls[Math.min(6, ls.length - 1)] : 0);
   const sh = (m) => Math.round((100 * m) / Math.max(metres, 1));
-  return { metres: Math.round(metres), secs: Math.round(t), climb: Math.round(climb), lanes: walk ? 0 : sh(kinds[0]), quiet: sh(kinds[1] + kinds[3]), busy: sh(kinds[2]), push: Math.round(kinds[4]), against: walk ? 0 : Math.round(kinds[5]), park: sh(park), new: Math.round(fresh), unlit: dark ? Math.round(unlit) : 0, lights: 0,
+  return { metres: Math.round(metres), secs: Math.round(t), climb: Math.round(climb), lanes: walk ? 0 : sh(kinds[0]), quiet: sh(kinds[1] + kinds[3]), busy: sh(kinds[2]), push: Math.round(kinds[4]), against: walk ? 0 : Math.round(kinds[5]), park: sh(park), new: Math.round(fresh), slow: Math.round(slow), unlit: dark ? Math.round(unlit) : 0, lights: 0,
     via: via.filter((x) => x[1] >= cut).map((x) => x[0]).slice(0, 7), routes: [], offline: true };
 }
 // two ways count as the same when most of each runs within 18 m of the other, sampled every 20 m
@@ -223,7 +224,9 @@ function costs(walk, dark, climbW) {
   const fast = walk ? (e) => F16[r.walkDay[e]] : (e) => F16[r.fast[e]];
   const short = (e) => { if (!(F16[B[e]] < Infinity)) return Infinity; const l = r.len[r.shape[e]]; const x = r.bits[e]; return l * (walk ? 1 : ((x & 7) === 4 ? 2 : 1) + (x & 32 ? 1 : 0) + (x & 64 ? 3 : 0)) + (dark && x & 8 && x & 16 ? l : 0); };
   const key = `${walk}${dark}${climbW}`; base.floor = floorOf(`b${key}`, base); fast.floor = floorOf(`f${walk}`, fast); short.floor = floorOf(`s${key}`, short);
-  return { base, fast, short, turn };
+  if (!r.marked || !r.marked.length) return { base, fast, short, turn };
+  const w = (f, g) => { g.floor = f.floor; return g; };     // marks only ever add, so the floors still hold
+  return { base: w(base, (e) => withMark(e, base(e))), fast: w(fast, (e) => fast(e) + r.slow[e] / r.head.ebike[0]), short: w(short, (e) => short(e) * (r.badAt[e] ? 3 : 1) + r.pen[e]), turn };
 }
 function plan1(a, b, o) {
   const r = RT; const walk = o.mode === 'walk'; const bit = walk ? 2 : 1; const sa = snap(a[0], a[1], bit); const sb = snap(b[0], b[1], bit);
@@ -246,6 +249,9 @@ function plan1(a, b, o) {
     got.push({ p, name, q, s });
   };
   const main = searchBack(sa.node, sb.node, base, turn); if (!main.p.length) return { error: "Couldn't find a way between those two places." };
+  if (o.one) {     // just the best way, for trying out places to change from riding to walking
+    const s = steps(main.p); return { dark, mode: walk ? 'walk' : 'cycle', bike: walk ? null : o.bike || 'fixie', offline: true, options: [{ ...describe(main.p, walk, o.bike === 'ebike', dark), name: walk ? 'Best walk' : 'Best for you', match: 100, line: s.line, steps: s.steps, prof: profile(main.p) }] };
+  }
   const quick = search(sa.node, sb.node, fast, turn); if (!quick.length) return { error: "Couldn't find a way between those two places." };
   const tq = secsOf(quick, walk);
   // new streets, green ones or away from busy roads: lean towards them as far as the time allows (the minutes from the page, else a share longer)
@@ -282,6 +288,7 @@ function plan1(a, b, o) {
 }
 // stops: each leg on its own, then joined option by option
 function plan(o) {
+  if (o.by && o.bike === 'ebike' && o.mode !== 'walk') return planBy(o);
   const pts = [o.a, ...(o.via || []), o.b]; if (pts.length === 2) return plan1(o.a, o.b, o);
   const legs = []; const where = (k, n) => (k === 0 ? 'the start' : k === n ? 'the end' : `stop ${k}`);
   for (let k = 0; k < pts.length - 1; k++) { const r = plan1(pts[k], pts[k + 1], o); if (r.error) return { error: `From ${where(k, pts.length - 1)} to ${where(k + 1, pts.length - 1)}: ${r.error[0].toLowerCase()}${r.error.slice(1)}` }; legs.push(r); }
@@ -295,7 +302,7 @@ function plan(o) {
 }
 function join(os) {
   const tot = os.reduce((s, x) => s + x.metres, 0) || 1; const o = {};
-  for (const k of ['metres', 'secs', 'climb', 'push', 'against', 'new', 'unlit', 'lights']) o[k] = os.reduce((s, x) => s + (x[k] || 0), 0);
+  for (const k of ['metres', 'secs', 'climb', 'push', 'against', 'new', 'slow', 'unlit', 'lights']) o[k] = os.reduce((s, x) => s + (x[k] || 0), 0);
   for (const k of ['lanes', 'quiet', 'busy', 'park', 'match']) o[k] = Math.round(os.reduce((s, x) => s + (x[k] || 0) * x.metres, 0) / tot);
   o.name = os[0].name; o.via = [...new Set(os.flatMap((x) => x.via))]; o.routes = []; o.line = []; o.steps = []; o.prof = []; o.stops = []; o.offline = true; let off = 0;
   os.forEach((x, k) => {
@@ -305,6 +312,115 @@ function join(os) {
     o.prof.push(...x.prof.map(([m, h]) => [m + off, h])); off += x.metres;
   });
   return o;
+}
+
+/* ---------- ride a hire e-bike, then walk as much of the way as still gets you there on time ---------- */
+const PARK = 120;      // seconds to leave the bike and end the hire
+const EARLY = 180;     // aim to be there this much before the time you gave
+// how long it takes to every junction from one (or to it, backwards), in seconds, no further than `max`
+function spread(src, time, max, back) {
+  const { ptr, v, from, inPtr, inE, N } = RT; const T = new Float64Array(N).fill(Infinity); HEAP.n = 0; T[src] = 0; hpush(0, src);
+  while (HEAP.n) {
+    const f = HEAP.f[0]; const x = hpop(); if (f > T[x]) continue; if (f > max) break;
+    const a = back ? inPtr[x] : ptr[x]; const b = back ? inPtr[x + 1] : ptr[x + 1];
+    for (let q = a; q < b; q++) { const e = back ? inE[q] : q; const c = f + time(e); const y = back ? from[e] : v[e]; if (c < T[y]) { T[y] = c; hpush(c, y); } }
+  }
+  return T;
+}
+function planBy(o) {
+  const r = RT; const pts = [o.a, ...(o.via || []), o.b]; const one = (a, b, walk) => plan1(a, b, { ...o, by: undefined, via: undefined, goal: 'usual', mode: walk ? 'walk' : 'cycle', bike: walk ? undefined : 'ebike', one: true });
+  // any stops come first, on the bike: the walk is out of the last leg
+  const first = []; for (let k = 0; k < pts.length - 2; k++) { const x = one(pts[k], pts[k + 1]); if (x.error) return x; first.push(x.options[0]); }
+  const a = pts[pts.length - 2]; const b = o.b; const left = o.by - EARLY - first.reduce((s, x) => s + x.secs, 0);
+  const all = one(a, b); if (all.error) return all; const ride = all.options[0]; const foot = one(a, b, true); const walk = foot.error ? null : foot.options[0];
+  const done = (legs, name, change) => {
+    const x = legs.length > 1 ? join(legs) : { ...legs[0] }; x.name = name; if (!change) return x;
+    x.secs += PARK; const m = legs.slice(0, -1).reduce((s, q) => s + q.metres, 0); const rs = legs.slice(0, -1).reduce((s, q) => s + q.secs, 0);
+    x.change = { ...change, m, ride: rs, walk: legs[legs.length - 1].secs, park: PARK, ll: x.stops[x.stops.length - 1].ll };
+    const s = x.steps.filter((q) => q.kind === 'stop').pop(); Object.assign(s, { change: true, onto: 'Leave the bike, then walk', text: 'Leave the bike here, then walk' }); return x;
+  };
+  const say = (options, by) => ({ dark: all.dark, mode: 'cycle', bike: 'ebike', options, by, offline: true });
+  const rideAll = done([...first, ride], 'Ride all the way');
+  if (walk && walk.secs + (first.length ? PARK : 0) <= left) {     // time to walk it all (from the last stop, if there is one)
+    const w = done([...first, walk], first.length ? 'Ride, then walk' : 'Walk all the way', first.length ? { bay: false } : null); if (!first.length) w.onfoot = true;
+    return say([w, rideAll], { ok: true });
+  }
+  if (!walk || ride.secs > left) return say([rideAll], { ok: ride.secs <= left, late: Math.max(0, Math.round(ride.secs - left - EARLY)) });
+  const A = snap(a[0], a[1], 1).node; const Z = snap(b[0], b[1], 2).node; const eb = r.head.ebike;
+  const tr = spread(A, (e) => { const t = F16[r.t[e]]; return t < Infinity ? Math.max(0, t * eb[0] - (r.up[e] / 100) * eb[1]) + (r.slow ? r.slow[e] : 0) : Infinity; }, left * 1.5); const wt = spread(Z, (e) => (F16[r.walkDay[e]] < Infinity ? F16[r.wt[e]] : Infinity), left * 1.5, true);
+  const nb = snap(b[0], b[1], 1).node; const na = snap(a[0], a[1], 2).node; const kr = tr[nb] < Infinity && tr[nb] > 0 ? Math.max(0.7, Math.min(1.8, ride.secs / tr[nb])) : 1.2; const kw = wt[na] < Infinity && wt[na] > 0 ? Math.max(0.9, Math.min(1.5, walk.secs / wt[na])) : 1.1;
+  const flat = (p, q) => Math.hypot((p[0] - q[0]) * 111195, (p[1] - q[1]) * 111195 * Math.cos(p[0] * D2R)); const direct = flat(a, b);
+  const onWay = (p) => flat(a, p) + flat(p, b) <= direct * 1.2 + 200;     // not off to one side just to walk further
+  const pool = (list) => list.filter(onWay).map((p) => { const x = snap(p[0], p[1], 1); const y = snap(p[0], p[1], 2); return x.node < 0 || y.node < 0 || x.metres > 90 || y.metres > 90 ? null : { p, ride: tr[x.node] * kr, walk: wt[y.node] * kw }; }).filter((x) => x && x.ride < Infinity && x.walk < Infinity).sort((x, y) => y.walk - x.walk);
+  // the longest walk that fits. The quick sums choose where to try; the real plan has the last word
+  const pick = (list) => {
+    let lim = left; let best = null; const tried = new Set();
+    for (let k = 0; k < 6; k++) {
+      const c = list.find((x) => !tried.has(x) && x.ride < ride.secs * 0.93 && x.ride + PARK + x.walk <= lim); if (!c) break; tried.add(c);
+      const x = one(a, c.p); const y = one(c.p, b, true); if (x.error || y.error || x.options[0].secs > ride.secs * 0.95) continue; const t = x.options[0].secs + PARK + y.options[0].secs; const over = t - left;
+      if (over <= 0) { if (!best || y.options[0].secs > best[1].secs) best = [x.options[0], y.options[0]]; if (over > -120) break; lim += -over * 0.7; } else lim -= over * 1.1;
+    }
+    return best && best[1].secs >= 240 ? best : null;
+  };
+  const out = []; const bay = pick(pool((o.bays || []).map(([x, y]) => [y, x]))); if (bay) out.push(done([...first, ...bay], 'Ride, then walk', { bay: true }));
+  // where no bay is known, or one would cost you a good bit of the walk: anywhere on the streets
+  const cells = new Set(); const spots = []; for (let i = 0; i < r.N; i++) { if ((r.flag[i] & 3) !== 3 || !(tr[i] < Infinity) || !(wt[i] < Infinity)) continue; const c = `${Math.floor(r.lat[i] / 1100)},${Math.floor(r.lon[i] / 1700)}`; if (cells.has(c)) continue; cells.add(c); spots.push([lat(i), lon(i)]); }
+  const any = pick(pool(spots)); if (any && (!bay || any[1].secs > bay[1].secs + 420)) out.push(done([...first, ...any], bay ? 'Ride less, walk further' : 'Ride, then walk', { bay: false }));
+  out.push(rideAll); return say(out, { ok: true });
+}
+
+/* ---------- your marks: roads and junctions to keep away from, and where hire e-bikes go slow ---------- */
+const BAD = 1.5;         // seconds a metre on top for a road marked bad: a couple of minutes' way round for 400 m of it. By the metre, so a road you ride a lot isn't let off
+const CROSS = 120;        // seconds it feels like to go through a junction marked bad
+const SLOW = 14;         // km/h in a slow zone, until you've ridden one and it's been measured
+const withMark = (e, c) => c + RT.pen[e] + RT.slow[e] * 2.5;     // slow is worse than the clock says
+const segD = (la, lo, a, b, kx) => { const ax = (a[0] - lo) * kx; const ay = (a[1] - la) * 111195; const bx = (b[0] - lo) * kx; const by = (b[1] - la) * 111195; const dx = bx - ax; const dy = by - ay; const L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0; return Math.hypot(ax + dx * t, ay + dy * t); };
+const lineD = (la, lo, l, kx) => { let d = Infinity; for (let i = 1; i < l.length; i++) d = Math.min(d, segD(la, lo, l[i - 1], l[i], kx)); return d; };
+function cellsNear(box, add) { const S = new Set(); const la0 = Math.floor((box[1] * 111195) / 100) - add; const la1 = Math.floor((box[3] * 111195) / 100) + add; const k = 111195 * Math.cos(RT.head.lat0 * D2R); const lo0 = Math.floor((box[0] * k) / 100) - add; const lo1 = Math.floor((box[2] * k) / 100) + add; for (let i = la0; i <= la1; i++) for (let j = lo0; j <= lo1; j++) for (const s of RT.tg.get(i * 100003 + j) || []) S.add(s); return S; }
+const boxOfLine = (l) => { const b = [180, 90, -180, -90]; for (const [x, y] of l) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b; };
+// the streets along a line: `need` of a street's three test points within `tol` metres of it
+function streetsOn(l, tol, need) { const tp = testPoints(); const kx = 111195 * Math.cos(l[0][1] * D2R); const out = []; for (const k of cellsNear(boxOfLine(l), 1)) { let n = 0; for (let q = 0; q < 3; q++) if (lineD(tp[k * 6 + q * 2], tp[k * 6 + q * 2 + 1], l, kx) <= tol) n++; if (n >= need) out.push(k); } return out; }
+function streetsIn(ring) { const tp = testPoints(); const out = []; for (const k of cellsNear(boxOfLine(ring), 0)) { const y = tp[k * 6 + 2]; const x = tp[k * 6 + 3]; let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if ((ring[i][1] > y) !== (ring[j][1] > y) && x < ((ring[j][0] - ring[i][0]) * (y - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) on = !on; if (on) out.push(k); } return out; }
+const BUSY = new Set(['trunk', 'primary', 'secondary', 'tertiary']);     // the main roads round and through a park aren't part of its slow zone
+// set out what the marks that came with a request do to each street. Only what the last request touched is put back
+function useMarks(o) {
+  const r = RT; if (!r.pen) { r.pen = new Float32Array(r.E); r.slow = new Float32Array(r.E); r.badAt = new Uint8Array(r.E); r.marked = []; }
+  for (const e of r.marked) { r.pen[e] = 0; r.slow[e] = 0; r.badAt[e] = 0; } r.marked = []; const M = o.marks || []; if (!M.length) return;
+  if (!r.of) { r.of = new Int32Array(r.head.shapes * 2).fill(-1); for (let e = 0; e < r.E; e++) { const k = r.shape[e] * 2; r.of[r.of[k] < 0 ? k : k + 1] = e; } }
+  const each = (ks, f) => { for (const k of ks) for (const e of [r.of[k * 2], r.of[k * 2 + 1]]) if (e >= 0) { f(e); r.marked.push(e); } };
+  for (const m of M) if (m.k === 'road') for (const l of m.lines || []) if (l.length > 1) each(streetsOn(l, 5, 3), (e) => { r.badAt[e] = 1; r.pen[e] = r.len[r.shape[e]] * BAD; });
+  for (const m of M) if (m.k === 'junction') {
+    const kx = 111195 * Math.cos(m.ll[1] * D2R); const here = (i) => Math.hypot((lat(i) - m.ll[1]) * 111195, (lon(i) - m.ll[0]) * kx) <= 22; const [x, y] = m.ll;
+    each(cellsHere(x, y), (e) => { if (here(r.v[e]) && !here(edgeU(e))) r.pen[e] += CROSS; });
+  }
+  if (o.bike !== 'ebike' || o.mode === 'walk') return; const eb = r.head.ebike;
+  const slow = (v, all) => (e) => { if (!all && BUSY.has(r.head.cls[r.cls[r.shape[e]]])) return; const t = F16[r.t[e]]; if (t < Infinity) r.slow[e] = Math.max(0, r.len[r.shape[e]] / (v / 3.6) - Math.max(0, t * eb[0] - (r.up[e] / 100) * eb[1])); };
+  for (const m of M) if (m.k === 'zone' && m.ring.length > 2) each(streetsIn(m.ring), slow(m.v || SLOW));
+  for (const m of M) if (m.k === 'fast' || m.k === 'slow') for (const l of m.lines || []) if (l.length > 1) each(streetsOn(l, m.tol || 5, m.tol ? 2 : 3), m.k === 'fast' ? (e) => { r.slow[e] = 0; } : slow(m.v || SLOW, true));     // what you've ridden beats the list, the newest last
+}
+function cellsHere(lo, la) { testPoints(); return cellsNear([lo - 0.0006, la - 0.0004, lo + 0.0006, la + 0.0004], 2); }
+// the street at a spot, for marking: its name, the stretch around there (about 200 m each way, while it keeps the name) and the nearest junction
+function streetAt(la, lo) {
+  const r = RT; const kx = 111195 * Math.cos(la * D2R); const side = new Set(['footway', 'pedestrian', 'path', 'steps', 'service']); const minor = (k) => !r.head.names[r.name[k]] && side.has(r.head.cls[r.cls[k]]);
+  let best = -1; let bd = 45; for (const k of cellsHere(lo, la)) { const d = lineD(la, lo, shapePts(k), kx) + (minor(k) ? 8 : 0); if (d < bd) { bd = d; best = k; } }
+  if (best < 0) return { error: 'No road there' };
+  if (!r.of) { r.of = new Int32Array(r.head.shapes * 2).fill(-1); for (let e = 0; e < r.E; e++) { const k = r.shape[e] * 2; r.of[r.of[k] < 0 ? k : k + 1] = e; } }
+  // the same road: its other carriageway too, but not the bike track or the pavement beside it
+  const sort = (k) => { const c = r.head.cls[r.cls[k]]; return c === 'cycleway' ? 1 : side.has(c) && c !== 'service' ? 2 : 0; }; const same = (k) => r.name[k] === r.name[best] && (r.name[k] && r.head.names[r.name[k]] ? sort(k) === sort(best) : r.cls[k] === r.cls[best]); const e0 = r.of[best * 2]; const got = new Map([[best, 0]]);
+  // out both ways from the tap, in order of how far
+  const p0 = shapePts(best); const c = [0]; for (let i = 1; i < p0.length; i++) c.push(c[i - 1] + Math.hypot((p0[i][1] - p0[i - 1][1]) * 111195, (p0[i][0] - p0[i - 1][0]) * kx)); let at = 0; { let d = Infinity; for (let i = 0; i < p0.length; i++) { const q = Math.hypot((p0[i][1] - la) * 111195, (p0[i][0] - lo) * kx); if (q < d) { d = q; at = c[i]; } } }
+  const s = r.snode[best]; const t = edgeU(e0) === s ? r.v[e0] : edgeU(e0); const q = [[at, s], [c[c.length - 1] - at, t]]; const seen = new Set();
+  while (q.length) {
+    q.sort((x, y) => x[0] - y[0]); const [d, n] = q.shift(); if (seen.has(n) || d > 200) continue; seen.add(n);
+    for (const [k, y] of [...function* () { for (let e = r.ptr[n]; e < r.ptr[n + 1]; e++) yield [r.shape[e], r.v[e]]; for (let i = r.inPtr[n]; i < r.inPtr[n + 1]; i++) yield [r.shape[r.inE[i]], edgeU(r.inE[i])]; }()]) if (!got.has(k) && same(k)) { got.set(k, d); q.push([d + r.len[k], y]); }
+  }
+  // the nearest place where three or more proper streets meet
+  let jn = -1; let jd = 45; const near = new Set(); for (const k of cellsHere(lo, la)) for (const e of [r.of[k * 2], r.of[k * 2 + 1]]) if (e >= 0) { near.add(r.v[e]); near.add(edgeU(e)); }
+  const meets = (n) => { const m = new Set(); for (let e = r.ptr[n]; e < r.ptr[n + 1]; e++) if (!minor(r.shape[e])) m.add(r.shape[e]); for (let i = r.inPtr[n]; i < r.inPtr[n + 1]; i++) if (!minor(r.shape[r.inE[i]])) m.add(r.shape[r.inE[i]]); return m; };
+  for (const n of near) { const d = Math.hypot((lat(n) - la) * 111195, (lon(n) - lo) * kx); if (d < jd && meets(n).size >= 3) { jd = d; jn = n; } }
+  const names = jn < 0 ? [] : [...new Set([...meets(jn)].map((k) => r.head.names[r.name[k]]).filter(Boolean))]; const ks = [...got.keys()];
+  const lines = ks.map(shapePts); const w = boxOfLine(lines.flat());
+  return { name: what(e0), metres: Math.round(Math.hypot((w[2] - w[0]) * kx, (w[3] - w[1]) * 111195)), lines, junction: jn < 0 ? null : { ll: [lon(jn), lat(jn)], metres: Math.round(jd), name: names.length > 1 ? `${names[0]} and ${names[1]}` : names[0] || 'Junction' } };
 }
 
 /* ---------- search ---------- */
@@ -358,8 +474,8 @@ function loop(o) {
   const dark = o.light === 'dark' ? true : o.light === 'light' ? false : isDark(); const climbW = o.hills === 'avoid' ? (walk ? 5 : 10) : 0;
   const B = walk ? (dark ? r.walkDark : r.walkDay) : (dark ? r.dark : r.day);
   const good = o.goal === 'quiet' ? notBusy : o.goal === 'new' ? (e) => !r.been[r.shape[e]] : o.goal === 'parks' ? (dark ? (e) => (r.bits[e] & 8) && !(r.bits[e] & 16) : (e) => r.bits[e] & 8) : null;
-  const base = (e) => F16[B[e]] + (climbW ? (r.up[e] / 100) * climbW : 0);
-  const mul = r.mul; const cost = (e) => base(e) * (good && good(e) ? 0.55 : 1) * mul[e]; base.floor = floorOf(`b${walk}${dark}${climbW}`, base); cost.floor = base.floor * 0.55;
+  const plain = (e) => F16[B[e]] + (climbW ? (r.up[e] / 100) * climbW : 0); const base = r.marked && r.marked.length ? (e) => withMark(e, plain(e)) : (e) => plain(e);
+  const mul = r.mul; const cost = (e) => base(e) * (good && good(e) ? 0.55 : 1) * mul[e]; base.floor = floorOf(`b${walk}${dark}${climbW}`, plain); cost.floor = base.floor * 0.55;
   const eb = o.bike === 'ebike' && !walk; const target = Math.min(180, Math.max(10, o.mins || 45)) * 60;
   const secs = (p) => { let t = secsOf(p, walk); if (eb) { let c = 0; for (const e of p) c += r.up[e] / 100; t = t * r.head.ebike[0] - c * r.head.ebike[1]; } return t; };
   const dest = (brg, m) => { const b = brg * D2R; return [a[0] + (m * Math.cos(b)) / 111195, a[1] + (m * Math.sin(b)) / (111195 * Math.cos(a[0] * D2R))]; };
@@ -465,8 +581,8 @@ onmessage = async (m) => {
     const raw = async () => (args instanceof Blob ? new Response(args.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : args);
     if (op === 'loadRoute') { RT = null; out = loadRoute(await raw()); }
     else if (op === 'loadPlaces') { PL = null; out = loadPlaces(await raw()); }
-    else if (op === 'plan') out = RT ? plan(args) : { error: 'no route pack' };
-    else if (op === 'loop') out = RT ? loop(args) : { error: 'no route pack' };
+    else if (op === 'plan' || op === 'loop') { if (RT) useMarks(args); out = !RT ? { error: 'no route pack' } : op === 'plan' ? plan(args) : loop(args); }
+    else if (op === 'street') out = RT ? streetAt(args[0], args[1]) : { error: 'no route pack' };
     else if (op === 'near') out = nearName(args[0], args[1]);
     else if (op === 'been') out = RT ? { streets: beenSet(args) } : { error: 'no route pack' };
     else if (op === 'visit') out = RT ? visit(args) : null;
