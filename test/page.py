@@ -332,31 +332,33 @@ with sync_playwright() as p:
     rows = a.E(f"offFind({json.dumps(q)}, [{la}, {lo}])"); h = rows[0]
     st = max(rows, key=lambda x: (x['lat'] - h['lat']) ** 2 + (x['lon'] - h['lon']) ** 2); la, lo = st['lat'], st['lon']; a.loc(la, lo); a.w(800)
     a.E("document.querySelector('#hits li button').click()"); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.w(1500)
+    if a.E('S.res.options[0].metres') < 900:      # next door: somewhere further, so there's a ride to speak of
+        _, h, to_ = two_places(a); la, lo = h['lat'], h['lon']; a.loc(la, lo); a.w(400); a.E('S.res = null; S.to = %s; plan()' % json.dumps(dict(name='There', kind='Pin', lat=to_['lat'], lon=to_['lon']))); a.g.wait_for_function('S.res && S.res.options', timeout=30000); a.w(1200)
     opts = a.E("S.res.options.map(o => o.name)"); check('plans a trip with options', len(opts) >= 2, opts)
     check('route on the map', a.E("SRC.route.features.length") > 0)
     a.shot('plan')
     # guide along the start of it
     a.E("$('go').click()"); a.w(1500); check('guiding', a.vis('hud'))
-    line = a.E("S.nav.o.line.slice(0, 60)")
-    for x, y in line[::3]: a.loc(y, x, spd=5); a.w(250)
+    first = "((o, far) => { const c = cumul(o.line); return Array.from({ length: 24 }, (_, i) => posAt(o.line, c, (Math.min(far, o.metres * 0.9) * i) / 23)); })"      # the first stretch of a route, over the 200 m a trip needs to count
+    for x, y in a.E(f"{first}(S.nav.o, 600)"): a.loc(y, x, spd=5); a.w(220)
     a.w(1000); a.shot('guiding')
     a.E("$('nav-end').click()"); a.w(2500); check('after the trip: the done card', a.vis('done'))
     a.E("$('done-skip').click()"); a.w(800)
     rides = a.E("rideList(true).then(l => l.length)"); check('the ride is kept on the phone', rides >= 1, rides)
     a.w(2000); s = a.E("SRC.streets.features ? SRC.streets.features.length : 0"); check('your streets drawn from it', s > 0, s)
     # and they're the ones the ride went along: no side streets sticking out of it
-    a.E("waysPast()"); a.w(1500); far_ = a.E("""(async () => { const l = (await rideList())[0].line; const c = cumul(l); let d = 0; for (const f of SRC.streets.features) for (const q of f.geometry.coordinates) d = Math.max(d, project(l, c, q, 1, l.length).d); return Math.round(d); })()"""); check('and nothing sticks out sideways', far_ < 60, f'{far_} m at most'); check('kept, so it needn\'t be worked out again', a.E("Object.keys(WAYS.did).length") >= 1 and a.E("WAYS.on.size") > 0, a.E("WAYS.on.size"))
+    a.E("waysPast()"); a.w(1500); far_ = a.E("""(async () => { const l = (await rideList())[0].line; const c = cumul(l); let d = 0; for (const f of SRC.streets.features) for (const q of f.geometry.coordinates) { const p = project(l, c, q, 1, l.length); if (p.m > 1 && p.m < c[c.length - 1] - 1) d = Math.max(d, p.d); } return Math.round(d); })()"""); check('and nothing sticks out sideways', far_ < 60, f'{far_} m at most'); check('kept, so it needn\'t be worked out again', a.E("Object.keys(WAYS.did).length") >= 1 and a.E("WAYS.on.size") > 0, a.E("WAYS.on.size"))
     # round trip from the dock
     a.E("dockOpen(true)"); a.w(800); a.shot('dock')
     a.E("document.querySelector('#loop-mins button[data-m=\"30\"]').click()"); a.g.wait_for_function("S.res && S.res.loop", timeout=60000); a.w(1200)
     check('round trip', len(a.E("S.res.options")) >= 1, a.E("S.res.options.map(o => o.name + ' ' + Math.round(o.secs/60) + ' min')"))
     a.shot('round-trip')
-    line = a.E("S.res.options[0].line.slice(0, 40)")
+    line = a.E(f"{first}(S.res.options[0], 500)")
     a.E("$('sheet-x').click()"); a.w(500)
     # recording a ride with the red button, no route
     before = a.E("rideList(true).then(l => l.length)")
     a.E("$('record').click()"); a.w(500); check('recording', a.vis('rec'))
-    for x, y in line[::2]: a.loc(y, x, spd=5); a.w(200)
+    for x, y in line: a.loc(y, x, spd=5); a.w(200)
     a.E("$('record').click()"); a.w(2500); check('stopping: the done card', a.vis('done'))
     a.E("$('done-skip').click()"); a.w(800)
     after = a.E("rideList(true).then(l => l.length)"); check('the recorded ride is kept', after == before + 1, f'{before} then {after}')

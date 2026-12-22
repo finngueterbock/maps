@@ -475,8 +475,8 @@ let soonT = 0; function learntSoon() { clearTimeout(soonT); soonT = setTimeout((
 function follow(track) {
   const r = RT; testPoints(); const pts = []; const near10 = 10 / 111195;
   for (let i = 0; i + 1 < track.length; i += 2) { const q = [track[i + 1] / 1e6, track[i] / 1e6]; const p = pts[pts.length - 1]; if (p) { const n = Math.min(400, Math.floor(Math.hypot(q[1] - p[1], (q[0] - p[0]) * Math.cos(q[1] * D2R)) / near10)); for (let k = 1; k < n; k++) pts.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]); } pts.push(q); }      // a point every 10 m or so, whatever it came with
-  if (pts.length < 20) return null;
-  const kx = 111195 * Math.cos(pts[0][1] * D2R); const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot((pts[i][1] - pts[i - 1][1]) * 111195, (pts[i][0] - pts[i - 1][0]) * kx)); const all = cum[cum.length - 1]; if (all < 400) return null;
+  if (pts.length < 12) return null;
+  const kx = 111195 * Math.cos(pts[0][1] * D2R); const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot((pts[i][1] - pts[i - 1][1]) * 111195, (pts[i][0] - pts[i - 1][0]) * kx)); const all = cum[cum.length - 1]; if (all < 150) return null;
   // the track in cells 40 m across, to find quickly how far a point is from it
   const cell = new Map(); const ck = (x, y) => Math.floor(x / 40) * 1e6 + Math.floor(y / 40); pts.forEach(([o, a], i) => { const c = ck(o * kx, a * 111195); let l = cell.get(c); if (!l) cell.set(c, (l = [])); l.push(i); });
   const off = (o, a) => { let d = 60; const X = o * kx; const Y = a * 111195; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of cell.get(ck(X + i * 40, Y + j * 40)) || []) d = Math.min(d, Math.hypot(pts[p][0] * kx - X, pts[p][1] * 111195 - Y)); return d; };
@@ -510,7 +510,7 @@ function trimDarts(p) {
 const lineOfPath = (p) => steps(p).line;
 // one ride: { track, mode (cycle, ebike or walk), dark, w (how much it counts), taste (false: only how fast it was), direct (only if it went somewhere) }
 function learnFrom(o) {
-  const r = RT; if (!r.learnt) r.learnt = newLearnt(); const l = r.learnt; const p = follow(o.track); if (!p) return { error: 'not matched' };
+  const r = RT; if (!r.learnt) r.learnt = newLearnt(); const l = r.learnt; const p = follow(o.track); if (!p) return { error: 'not matched' }; if (p.reduce((s, e) => s + r.len[r.shape[e]], 0) < 400) return { error: 'too short' };
   const own = r.speed; r.speed = null; const walk = o.mode === 'walk'; const d = describe(p, walk, o.mode === 'ebike', false); r.speed = own; const h = hourNow(); const b = r.head.bands.findIndex(([lo, hi]) => lo <= h && h < hi); const out = { secs: Math.round(d.secs / (b >= 0 && !walk ? r.head.tod[b] : 1)), metres: d.metres };      // what the plan gives for the streets you took, at any time of day
   if (o.taste === false || walk) return out;
   const { base, turn } = costs(false, !!o.dark, 0); const said = search(edgeU(p[0]), r.v[p[p.length - 1]], base, turn); if (!said.length) return out;
