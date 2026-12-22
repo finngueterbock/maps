@@ -468,7 +468,9 @@ function learntCost(dark) {
   return (l[key] = out);
 }
 const learning = () => !!(RT.learnt && (RT.learnt.y.size || RT.learnt.n.size || RT.learnt.d.some((x) => x)));
-function learntChanged() { const l = RT.learnt; l.ver++; l.costDay = l.costDark = null; for (const k of Object.keys(RT.low)) if (k[0] === 'L') delete RT.low[k]; }
+function learntChanged() { const l = RT.learnt; l.ver++; l.costDay = l.costDark = null; for (const k of Object.keys(RT.low)) if (k[0] === 'L') delete RT.low[k]; learntSoon(); }
+// what every street costs now is worked out in a quiet moment, so the next plan doesn't have to wait for it
+let soonT = 0; function learntSoon() { clearTimeout(soonT); soonT = setTimeout(() => { if (RT && learning()) { useMarks({}); costs(false, isDark(), 0); } }, 250); }
 // a recorded track as the streets it went along, in order: from junction to junction beside it, by the way that stays closest
 function follow(track) {
   const r = RT; testPoints(); const pts = []; for (let i = 0; i + 1 < track.length; i += 2) pts.push([track[i + 1] / 1e6, track[i] / 1e6]); if (pts.length < 20) return null;
