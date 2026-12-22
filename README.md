@@ -4,7 +4,7 @@
 
 Android app for cycling and walking routes. Routing, search and the map all run on the phone, so it works offline and there's no server to host.
 
-I built it because I wanted routes that match how I ride: quiet streets, decent bike lanes, lit roads at night. It's a personal project and the defaults are my taste, but the weights are all in one file and it can be built for other cities.
+I built it because I wanted routes that match how I ride: quiet streets, decent bike lanes, lit roads at night. It's a personal project and the defaults are my taste, but it learns yours as you ride, and it can be built for other cities.
 
 <p>
 <img src="docs/screenshots/plan.webp" width="15%" alt="Route options">
@@ -18,7 +18,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 ## Features
 
 - Bike, e-bike and walking routes, with stops
-- Learns how you like to go, from your rides. Works it out on the phone, shows you what it's learned, and nothing leaves the phone
+- Learns which streets and kinds of road you like, on the phone ([how](#learning))
 - Turn-by-turn navigation with voice and rerouting
 - Round trips from 30 to 90 minutes
 - Suggests the trip you're likely to make, from the time, where you are and your past rides (can be turned off)
@@ -31,6 +31,16 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - Battery saver mode with a black screen, on its own switch or with the phone's
 - Several cities in one app: picked by where you are, or by hand in Settings
 - Updates itself from GitHub releases
+
+## Learning
+
+After each ride it compares the way you went with the way it would have sent you. Streets you use get cheaper, streets you skip get dearer, and if you keep picking bike lanes over back streets it applies that everywhere, not just on roads you know.
+
+I don't always ride the same way. If it's late I just want to get home. So if you pick the fastest or shortest route, that ride doesn't change your taste, only how fast it thinks you are. If you went somewhere odd for a one-off reason, tap **Just this once** and it forgets it.
+
+I tested it by replaying 229 of my own rides in order. The share of each route it got right went from 46% to 54%, or 35% to 50% starting from settings that weren't mine. It won't get close to 100%, because I rarely go the same way twice.
+
+It all happens on the phone. You can see what it's learned, reset it or turn it off in Settings. The details are in [routing](docs/routing.md#learning-from-rides).
 
 ## Install
 
@@ -91,7 +101,7 @@ test/             router and UI tests
 - The UI and voice directions are in English.
 - Search only handles the Latin alphabet.
 - No live traffic. Road busyness is estimated from the road type.
-- Route feedback is saved but doesn't change the routing.
+- The learning has only been tested on one person's rides, in one city.
 
 ## Licence
 
