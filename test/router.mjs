@@ -56,6 +56,17 @@ r = await call('plan', { a, b, mode: 'cycle' }); const usual = r.out.options[0];
 const qt = r.out.options && r.out.options.find((x) => x.name.startsWith('Quietest')); check(qt && (qt.metres * qt.busy) <= usual.metres * usual.busy + 100 * 50, `quieter: ${qt && `${qt.busy}% busy, ${Math.round(qt.secs / 60)} min`}, usually ${usual.busy}%, ${Math.round(usual.secs / 60)} min (${r.ms} ms)`);
 // leaning towards new streets: a "Most new streets" option when one fits in the extra 10 minutes (in hills it may not)
 r = await call('plan', { a, b, mode: 'cycle', goal: 'new', mins: 10 }); check(r.out.options && r.out.options.length > 0, `new streets: ${r.out.options && r.out.options.map((x) => `${x.name} new ${x.new} m`).join(' | ')}`);
+// the fastest and the shortest are facts: nothing else on offer beats them, and marking their roads as bad changes neither
+{
+  let off = 0; let n = 0; const has = (os, w) => os.find((x) => x.name.toLowerCase().includes(w));
+  for (const o of [{ mode: 'cycle' }, { mode: 'cycle', light: 'dark', hills: 'avoid' }, { mode: 'cycle', bike: 'ebike' }, { mode: 'walk' }]) {
+    const os = (await call('plan', { a, b, ...o })).out.options; const f = has(os, 'fastest'); const s = has(os, 'shortest'); n++;
+    if (!f || !s || Math.min(...os.map((x) => x.secs)) < f.secs - 46 || Math.min(...os.filter((x) => x.push <= s.push).map((x) => x.metres)) < s.metres - 61) { off++; console.log('     beaten:', JSON.stringify(o), JSON.stringify(os.map((x) => [x.name, x.secs, x.metres, x.push]))); }
+    const again = (await call('plan', { a, b, ...o, marks: [{ k: 'road', lines: [f.line, s.line] }, ...[f, s].map((x) => ({ k: 'junction', ll: x.line[x.line.length >> 1] }))] })).out.options;
+    if (Math.min(...again.map((x) => x.secs)) > f.secs + 46 || Math.min(...again.map((x) => x.metres)) > s.metres + 61) { off++; console.log('     changed by marks:', JSON.stringify(o), JSON.stringify(again.map((x) => [x.name, x.secs, x.metres]))); }
+  }
+  check(!off, `fastest and shortest, ${n} ways of going: nothing beats them, and marks don't change them`);
+}
 // marks: every piece of a marked road is found again (however it bends), it costs more to use, and nothing's left behind after
 {
   const L = plan.line; const spots = [0.2, 0.4, 0.5, 0.6, 0.8].map((f) => L[Math.floor(f * (L.length - 1))]); let found = 0; let lost = 0;

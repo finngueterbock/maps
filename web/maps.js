@@ -888,7 +888,7 @@ $('sheet-x').onclick = () => { log('tap', { b: 'close plan' }); clearPlan(); S.t
 // the side buttons sit just above the dock, however tall it is
 function dockSize() { requestAnimationFrame(() => { const h = $('dock').getBoundingClientRect().height; if (!h) return; document.documentElement.style.setProperty('--dock', `${h}px`); if (!document.body.classList.contains('dock-open')) localStorage.setItem('maps.dock', JSON.stringify(Math.round(h))); }); }
 window.addEventListener('resize', dockSize);
-// none of these: what's wrong, and which way you'd go. It learns from it
+// none of these: what's wrong, and which way you'd go. Kept, but nothing reads it yet
 const nopeWhy = new Set();
 $('nope').onclick = () => {
   if (!S.res) return;

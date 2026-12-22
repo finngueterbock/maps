@@ -216,30 +216,34 @@ function near(a, b, r) {
 }
 function same(a, b, r = 18) { return a.length < 5 || b.length < 5 ? 0 : Math.min(near(a, b, r), near(b, a, r)); }
 // what every edge costs, three ways, each with the least a metre can cost (worked out the first time)
-function costs(walk, dark, climbW) {
+function costs(walk, dark, climbW, ebike) {
   const r = RT;
   const B = walk ? (dark ? r.walkDark : r.walkDay) : (dark ? r.dark : r.day);
   const base = (e) => F16[B[e]] + (climbW ? (r.up[e] / 100) * climbW : 0);
-  const turn = r.head.routeTurn;
-  const fast = walk ? (e) => F16[r.walkDay[e]] : (e) => F16[r.fast[e]];
-  const short = (e) => { if (!(F16[B[e]] < Infinity)) return Infinity; const l = r.len[r.shape[e]]; const x = r.bits[e]; return l * (walk ? 1 : ((x & 7) === 4 ? 2 : 1) + (x & 32 ? 1 : 0) + (x & 64 ? 3 : 0)) + (dark && x & 8 && x & 16 ? l : 0); };
-  const key = `${walk}${dark}${climbW}`; base.floor = floorOf(`b${key}`, base); fast.floor = floorOf(`f${walk}`, fast); short.floor = floorOf(`s${key}`, short);
-  if (!r.marked || !r.marked.length) return { base, fast, short, turn };
+  const turn = r.head.routeTurn; const eb = r.head.ebike; const can = walk ? r.walkDay : r.fast;     // can: Infinity where there's no going
+  // the quickest and the shortest are facts, not taste: only the time it takes, or the metres. No likes, no habits, no roads marked bad
+  const fast = (e) => (F16[can[e]] < Infinity ? F16[walk ? r.wt[e] : r.t[e]] - (ebike ? ((r.up[e] / 100) * eb[1]) / eb[0] : 0) : Infinity);
+  const short = (e) => { if (!(F16[B[e]] < Infinity)) return Infinity; return r.len[r.shape[e]] * (!walk && (r.bits[e] & 7) === 4 ? 2 : 1); };     // (metres you'd have to push the bike count double)
+  const key = `${walk}${dark}${climbW}`; base.floor = floorOf(`b${key}`, base); fast.floor = floorOf(`f${walk}${!!ebike}`, fast); short.floor = floorOf(`s${key}`, short);
+  const quickTurn = walk ? [0, 0, 0] : r.head.timeTurn; const all = { base, fast, short, turn, quickTurn };
+  if (!r.marked || !r.marked.length) return all;
   const w = (f, g) => { g.floor = f.floor; return g; };     // marks only ever add, so the floors still hold
-  return { base: w(base, (e) => withMark(e, base(e))), fast: w(fast, (e) => fast(e) + r.slow[e] / r.head.ebike[0]), short: w(short, (e) => short(e) * (r.badAt[e] ? 3 : 1) + r.pen[e]), turn };
+  return { ...all, base: w(base, (e) => withMark(e, base(e))), fast: w(fast, (e) => fast(e) + r.slow[e] / eb[0]) };     // (a slow zone does take longer)
 }
 function plan1(a, b, o) {
   const r = RT; const walk = o.mode === 'walk'; const bit = walk ? 2 : 1; const sa = snap(a[0], a[1], bit); const sb = snap(b[0], b[1], bit);
   if (sa.node < 0 || sb.node < 0 || Math.max(sa.metres, sb.metres) > 600) return { error: `That is outside ${r.head.region || 'the area this map covers'}, where this map stops.` };
   if (sa.node === sb.node) return { error: 'Those two places are almost the same spot.' };
   const dark = o.light === 'dark' ? true : o.light === 'light' ? false : isDark(); const climbW = o.hills === 'avoid' ? (walk ? 5 : 10) : 0;
-  const { base, fast, short, turn } = costs(walk, dark, climbW);
-  const got = [];
+  const { base, fast, short, turn, quickTurn } = costs(walk, dark, climbW, o.bike === 'ebike' && !walk);
+  const got = []; const took = (p) => describe(p, walk, o.bike === 'ebike', dark).secs; const long = (p) => p.reduce((s, e) => s + r.len[r.shape[e]], 0);
   const add = (p, name) => {
     if (!p.length) return;
     const s = steps(p); const q = samp(s.line);
     for (const g of got) {
       if (same(q, g.q) <= 0.8) continue;
+      // nearly the same way only counts as the fastest or shortest if it's as good as
+      if (name === 'Fastest' && took(g.p) > took(p) + 45) continue; if (name === 'Shortest' && long(g.p) > long(p) + 60) continue;
       if (name === 'Fastest' && g.name.startsWith('Best')) g.name += ', and fastest';
       else if (name === 'Shortest' && g.name !== 'Another way') g.name = g.name.includes(', and ') ? `${g.name.replace(', and ', ', ')} and shortest` : `${g.name}, and shortest`;
       else if (name === 'Shortest') g.name = 'Shortest';
@@ -252,7 +256,7 @@ function plan1(a, b, o) {
   if (o.one) {     // just the best way, for trying out places to change from riding to walking
     const s = steps(main.p); return { dark, mode: walk ? 'walk' : 'cycle', bike: walk ? null : o.bike || 'fixie', offline: true, options: [{ ...describe(main.p, walk, o.bike === 'ebike', dark), name: walk ? 'Best walk' : 'Best for you', match: 100, line: s.line, steps: s.steps, prof: profile(main.p) }] };
   }
-  const quick = search(sa.node, sb.node, fast, turn); if (!quick.length) return { error: "Couldn't find a way between those two places." };
+  const quick = search(sa.node, sb.node, fast, quickTurn); if (!quick.length) return { error: "Couldn't find a way between those two places." };
   const tq = secsOf(quick, walk);
   // new streets, green ones or away from busy roads: lean towards them as far as the time allows (the minutes from the page, else a share longer)
   if (['new', 'parks', 'quiet'].includes(o.goal)) {
@@ -271,7 +275,7 @@ function plan1(a, b, o) {
   }
   add(main.p, walk ? 'Best walk' : 'Best for you');
   add(quick, 'Fastest');
-  add(search(sa.node, sb.node, short, turn), 'Shortest');
+  add(search(sa.node, sb.node, short, [1, 1, 1]), 'Shortest');
   // another way or two: the streets already used cost a little more each time round
   const mul = r.mul; const touched = [];
   const other = (e) => base(e) * mul[e]; other.floor = base.floor;
@@ -370,7 +374,7 @@ function planBy(o) {
 }
 
 /* ---------- your marks: roads and junctions to keep away from, and where hire e-bikes go slow ---------- */
-const BAD = 1.5;         // seconds a metre on top for a road marked bad: a couple of minutes' way round for 400 m of it. By the metre, so a road you ride a lot isn't let off
+const BAD = 1.5;         // seconds a metre on top for a road marked bad: a couple of minutes' way round for 400 m of it. Not on the fastest or shortest way (see costs). By the metre, so a road you ride a lot isn't let off
 const CROSS = 120;        // seconds it feels like to go through a junction marked bad
 const SLOW = 14;         // km/h in a slow zone, until you've ridden one and it's been measured
 const withMark = (e, c) => c + RT.pen[e] + RT.slow[e] * 2.5;     // slow is worse than the clock says
@@ -389,11 +393,11 @@ function streetsIn(ring) { const tp = testPoints(); const out = []; for (const k
 const BUSY = new Set(['trunk', 'primary', 'secondary', 'tertiary']);     // the main roads round and through a park aren't part of its slow zone
 // set out what the marks that came with a request do to each street. Only what the last request touched is put back
 function useMarks(o) {
-  const r = RT; if (!r.pen) { r.pen = new Float32Array(r.E); r.slow = new Float32Array(r.E); r.badAt = new Uint8Array(r.E); r.marked = []; }
-  for (const e of r.marked) { r.pen[e] = 0; r.slow[e] = 0; r.badAt[e] = 0; } r.marked = []; const M = o.marks || []; if (!M.length) return;
+  const r = RT; if (!r.pen) { r.pen = new Float32Array(r.E); r.slow = new Float32Array(r.E); r.marked = []; }
+  for (const e of r.marked) { r.pen[e] = 0; r.slow[e] = 0; } r.marked = []; const M = o.marks || []; if (!M.length) return;
   if (!r.of) { r.of = new Int32Array(r.head.shapes * 2).fill(-1); for (let e = 0; e < r.E; e++) { const k = r.shape[e] * 2; r.of[r.of[k] < 0 ? k : k + 1] = e; } }
   const each = (ks, f) => { for (const k of ks) for (const e of [r.of[k * 2], r.of[k * 2 + 1]]) if (e >= 0) { f(e); r.marked.push(e); } };
-  for (const m of M) if (m.k === 'road') for (const l of m.lines || []) if (l.length > 1) each(streetsOn(l, 5, 3), (e) => { r.badAt[e] = 1; r.pen[e] = r.len[r.shape[e]] * BAD; });
+  for (const m of M) if (m.k === 'road') for (const l of m.lines || []) if (l.length > 1) each(streetsOn(l, 5, 3), (e) => { r.pen[e] = r.len[r.shape[e]] * BAD; });
   for (const m of M) if (m.k === 'junction') {
     const kx = 111195 * Math.cos(m.ll[1] * D2R); const here = (i) => Math.hypot((lat(i) - m.ll[1]) * 111195, (lon(i) - m.ll[0]) * kx) <= 22;
     for (const i of nodesNear(m.ll[1], m.ll[0])) if (here(i)) for (let q = r.inPtr[i]; q < r.inPtr[i + 1]; q++) { const e = r.inE[q]; if (!here(edgeU(e))) { r.pen[e] += CROSS; r.marked.push(e); } }     // charged on the way in
