@@ -15,7 +15,7 @@ function withMarks(body) {
   const all = marksNow(); const M = all.filter((m) => (m.k === 'slow' || m.k === 'fast' ? eb : (m.on === 'walk') === walk) && near(m)).sort((a, b) => a.t - b.t).map(({ k, ll, lines, v, tol }) => ({ k, ll, lines, v, tol }));
   if (eb) M.unshift(...ZONES.filter(near).map((z) => ({ k: 'zone', ring: z.ring, v: slowSpeed() })));
   const out = M.length ? { ...body, marks: M } : { ...body };
-  if (body.by && BAYS) { const a = ends[ends.length - 2]; const b = ends[ends.length - 1]; const d = dist(a, b) * 1.2 + 200; out.bays = BAYS.filter((p) => dist(a, p) + dist(p, b) <= d).map((p) => [p[0], p[1]]); }
+  if (body.by && BAYS) { const a = ends[ends.length - 2]; const b = ends[ends.length - 1]; const d = dist(a, b) * 1.2 + 1300; out.bays = BAYS.filter((p) => dist(a, p) + dist(p, b) <= d).map((p) => [p[0], p[1], p[2] === 'osm' ? 0 : 1]); }     // (0: a stray one on the map, not from a full list for the area)
   return out;
 }
 // how fast a slow zone goes: measured on the ones you've said yes to, once there are some

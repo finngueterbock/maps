@@ -870,9 +870,9 @@ async function bayNote() {
   const all = await bays(); if (!all || SET.mode !== 'ebike' || !S.to) return;
   const b = [S.to.lon, S.to.lat]; let best = Infinity; let at = null;
   for (const p of all) { if (Math.abs(p[1] - b[1]) > 0.02) continue; const d = dist(b, p); if (d < best) { best = d; at = p; } }
-  n.querySelector('span').textContent = best < 1500 ? `Nearest known bay ${fmtKm(best)} from there` : 'No known bay near there. Check the app before you go';
+  n.querySelector('span').textContent = best <= 500 ? `Nearest known bay ${fmtKm(best)} from there` : 'No bay data there, so park anywhere';
   n.querySelector('.bay-go')?.remove();
-  if (at && best > 30 && best < 1500 && !S.to.bay) {
+  if (at && best > 30 && best <= 500 && !S.to.bay) {
     const g = el('button', 'pill ghost bay-go', 'End there'); g.type = 'button';
     g.onclick = async () => { log('tap', { b: 'end at bay', m: Math.round(best) }); const p = { name: 'Bay', kind: 'Pin', lat: at[1], lon: at[0], bay: true }; p.name = `Bay ${(await nearName(p)).replace(/^Near /, 'near ')}`; toast(`Then ${fmtKm(best)} on foot to ${S.to.name}`, 4000); S.to = p; plan(); };
     n.append(g);

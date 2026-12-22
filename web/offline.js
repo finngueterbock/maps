@@ -321,6 +321,7 @@ function join(os) {
 /* ---------- ride a hire e-bike, then walk as much of the way as still gets you there on time ---------- */
 const PARK = 120;      // seconds to leave the bike and end the hire
 const EARLY = 180;     // aim to be there this much before the time you gave
+const NOBAYS = 500;    // metres: with no bay this near, it's somewhere without bay data, and you can park anywhere
 // how long it takes to every junction from one (or to it, backwards), in seconds, no further than `max`
 function spread(src, time, max, back) {
   const { ptr, v, from, inPtr, inE, N } = RT; const T = new Float64Array(N).fill(Infinity); HEAP.n = 0; T[src] = 0; hpush(0, src);
@@ -355,21 +356,21 @@ function planBy(o) {
   const nb = snap(b[0], b[1], 1).node; const na = snap(a[0], a[1], 2).node; const kr = tr[nb] < Infinity && tr[nb] > 0 ? Math.max(0.7, Math.min(1.8, ride.secs / tr[nb])) : 1.2; const kw = wt[na] < Infinity && wt[na] > 0 ? Math.max(0.9, Math.min(1.5, walk.secs / wt[na])) : 1.1;
   const flat = (p, q) => Math.hypot((p[0] - q[0]) * 111195, (p[1] - q[1]) * 111195 * Math.cos(p[0] * D2R)); const direct = flat(a, b);
   const onWay = (p) => flat(a, p) + flat(p, b) <= direct * 1.2 + 200;     // not off to one side just to walk further
-  const pool = (list) => list.filter(onWay).map((p) => { const x = snap(p[0], p[1], 1); const y = snap(p[0], p[1], 2); return x.node < 0 || y.node < 0 || x.metres > 90 || y.metres > 90 ? null : { p, ride: tr[x.node] * kr, walk: wt[y.node] * kw }; }).filter((x) => x && x.ride < Infinity && x.walk < Infinity).sort((x, y) => y.walk - x.walk);
+  const pool = (list, bay) => list.filter(onWay).map((p) => { const x = snap(p[0], p[1], 1); const y = snap(p[0], p[1], 2); return x.node < 0 || y.node < 0 || x.metres > 90 || y.metres > 90 ? null : { p, bay, ride: tr[x.node] * kr, walk: wt[y.node] * kw }; }).filter((x) => x && x.ride < Infinity && x.walk < Infinity);
   // the longest walk that fits. The quick sums choose where to try; the real plan has the last word
   const pick = (list) => {
-    let lim = left; let best = null; const tried = new Set();
+    list.sort((x, y) => y.walk - x.walk); let lim = left; let best = null; const tried = new Set();
     for (let k = 0; k < 6; k++) {
       const c = list.find((x) => !tried.has(x) && x.ride < ride.secs * 0.93 && x.ride + PARK + x.walk <= lim); if (!c) break; tried.add(c);
       const x = one(a, c.p); const y = one(c.p, b, true); if (x.error || y.error || x.options[0].secs > ride.secs * 0.95) continue; const t = x.options[0].secs + PARK + y.options[0].secs; const over = t - left;
-      if (over <= 0) { if (!best || y.options[0].secs > best[1].secs) best = [x.options[0], y.options[0]]; if (over > -120) break; lim += -over * 0.7; } else lim -= over * 1.1;
+      if (over <= 0) { if (!best || y.options[0].secs > best.legs[1].secs) best = { legs: [x.options[0], y.options[0]], bay: c.bay }; if (over > -120) break; lim += -over * 0.7; } else lim -= over * 1.1;
     }
-    return best && best[1].secs >= 240 ? best : null;
+    return best && best.legs[1].secs >= 240 ? best : null;
   };
-  const out = []; const bay = pick(pool((o.bays || []).map(([x, y]) => [y, x]))); if (bay) out.push(done([...first, ...bay], 'Ride, then walk', { bay: true }));
-  // where no bay is known, or one would cost you a good bit of the walk: anywhere on the streets
-  const cells = new Set(); const spots = []; for (let i = 0; i < r.N; i++) { if ((r.flag[i] & 3) !== 3 || !(tr[i] < Infinity) || !(wt[i] < Infinity)) continue; const c = `${Math.floor(r.lat[i] / 1100)},${Math.floor(r.lon[i] / 1700)}`; if (cells.has(c)) continue; cells.add(c); spots.push([lat(i), lon(i)]); }
-  const any = pick(pool(spots)); if (any && (!bay || any[1].secs > bay[1].secs + 420)) out.push(done([...first, ...any], bay ? 'Ride less, walk further' : 'Ride, then walk', { bay: false }));
+  // the bays we know of; and where none is known for a way around, nobody's told us about bays there, so anywhere on the streets
+  const bays = (o.bays || []).map(([x, y, sure]) => ({ p: [y, x], sure: sure !== 0 })); const sure = bays.filter((q) => q.sure); const told = (p) => sure.some((q) => Math.abs(q.p[0] - p[0]) < 0.0046 && flat(q.p, p) < NOBAYS);
+  const cells = new Set(); const spots = []; for (let i = 0; i < r.N; i++) { if ((r.flag[i] & 3) !== 3 || !(tr[i] < Infinity) || !(wt[i] < Infinity)) continue; const c = `${Math.floor(r.lat[i] / 1100)},${Math.floor(r.lon[i] / 1700)}`; if (cells.has(c)) continue; cells.add(c); const p = [lat(i), lon(i)]; if (onWay(p) && !told(p)) spots.push(p); }
+  const got = pick([...pool(bays.map((q) => q.p), true), ...pool(spots, false)]); const out = got ? [done([...first, ...got.legs], 'Ride, then walk', { bay: got.bay })] : [];
   out.push(rideAll); return say(out, { ok: true });
 }
 

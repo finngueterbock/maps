@@ -67,6 +67,18 @@ r = await call('plan', { a, b, mode: 'cycle', goal: 'new', mins: 10 }); check(r.
   }
   check(!off, `fastest and shortest, ${n} ways of going: nothing beats them, and marks don't change them`);
 }
+// an e-bike there with the end on foot: at a bay where bays are known, anywhere where they aren't
+{
+  const ride = (await call('plan', { a, b, mode: 'cycle', bike: 'ebike', one: true })).out.options[0].secs; const walk = (await call('plan', { a, b, mode: 'walk', one: true })).out.options[0].secs; const by = Math.round((ride + walk) / 2 + 300);
+  const go = async (bays) => (await call('plan', { a, b, mode: 'cycle', bike: 'ebike', by, bays })).out.options[0]; const m = (p, q) => Math.hypot((p[1] - q[1]) * 111195, (p[0] - q[0]) * 111195 * Math.cos((p[1] * Math.PI) / 180));
+  const free = await go([]);
+  if (walk < 900 || !free.change) check(walk < 900 || free.onfoot || /^Ride all/.test(free.name), `walking the end: too short a trip to try (${free.name})`);
+  else {
+    const at = free.change.ll; const far = await go([[at[0], at[1] + 0.02, 1]]); const line = plan.line.filter((_, i) => i % 6 === 0).map(([x, y]) => [x, y, 1]); const near = await go([[at[0] + 0.0004, at[1] + 0.0003, 1], ...line]);
+    check(free.change.bay === false && free.secs <= by, `no bays known: anywhere, ride ${Math.round(free.change.ride / 60)} walk ${Math.round(free.change.walk / 60)} min`); check(far.change && far.change.bay === false, 'one bay, two kilometres off: still anywhere');
+    check(near.change && (near.change.bay ? Math.min(...[...line, at].map((q) => m(q, near.change.ll))) < 130 : Math.min(...line.map((q) => m(q, near.change.ll))) > 400), `bays all along: at ${near.change && near.change.bay ? 'one of them' : 'a street well away from them'}`);
+  }
+}
 // marks: every piece of a marked road is found again (however it bends), it costs more to use, and nothing's left behind after
 {
   const L = plan.line; const spots = [0.2, 0.4, 0.5, 0.6, 0.8].map((f) => L[Math.floor(f * (L.length - 1))]); let found = 0; let lost = 0;

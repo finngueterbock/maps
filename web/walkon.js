@@ -1,5 +1,5 @@
 /* Ride a hire e-bike, then walk as much of the way as still gets you there on time. Give the time to be there and the plan
-   says where to leave the bike (planBy() in offline.js picks a bay). While you ride it keeps an eye on the clock: running
+   says where to leave the bike (planBy() in offline.js picks a bay, or any street where there's no bay data). While you ride it keeps an eye on the clock: running
    late moves the spot further on, running early brings it closer. */
 const byLeft = () => (S.by ? Math.max(0, Math.round((S.by - Date.now()) / 1000)) : undefined);
 // the next time the clock says this
@@ -30,7 +30,7 @@ async function nameChange(o) {
   const c = o.change; if (!c || c.name !== undefined) return; c.name = ''; let n = ''; try { n = await nearName({ lat: c.ll[1], lon: c.ll[0] }); } catch { /* */ } if (!n || /^Point on/.test(n)) return; c.name = n.replace(/^Near /, '');
   const s = o.steps.find((x) => x.change); if (s) s.text = `Leave the bike ${c.bay ? 'in the bay ' : ''}near ${c.name}, then walk`; if (S.res && S.res.options.includes(o)) { const i = S.res.options.indexOf(o); const e = document.querySelector(`#cards .sub[data-i="${i}"]`); if (e) cardSub(e, o); }
 }
-const changeSub = (o) => { const c = o.change; return `Ride ${fmtMin(c.ride)}, walk ${fmtMin(c.walk)} · arrive ${clock(Date.now() + o.secs * 1000)} · ${c.name ? `${c.bay ? 'bay' : 'leave it'} near ${c.name}` : c.bay ? 'at a bay' : 'no known bay there: check the app'}`; };
+const changeSub = (o) => { const c = o.change; return `Ride ${fmtMin(c.ride)}, walk ${fmtMin(c.walk)} · arrive ${clock(Date.now() + o.secs * 1000)} · ${c.name ? `${c.bay ? 'bay' : 'leave it'} near ${c.name}` : c.bay ? 'at a bay' : 'park anywhere there'}`; };
 const walkWords = (o, m) => { const s = (o.change.walk * (o.metres - m)) / Math.max(1, o.metres - o.change.m); const k = Math.max(1, Math.round(s / 60)); return `${k} minute${k === 1 ? '' : 's'}`; };
 // off the bike: the rest is on foot, along the same line
 function footNow(why) {
