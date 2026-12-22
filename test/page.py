@@ -361,7 +361,11 @@ with sync_playwright() as p:
     # you: totals, all the rides on the map, one of them, and back again
     a.g.click('#you-open'); a.w(800); check('you: the rides counted', '2 ' in a.E("$('you-n').textContent"), a.E("$('you-km').textContent + ' km, ' + $('you-n').textContent"))
     km = a.E("RIDES.reduce((t, r) => t + r.metres, 0) / 1000"); check('you: the distance adds up', abs(float(a.E("$('you-km').textContent")) - km) < 0.06, km)
-    check('you: the picture is drawn', a.E("(() => { const c = document.querySelector('#you-map canvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data.some((v) => v); })()"))
+    a.g.wait_for_function("!document.querySelector('#you-map img').hidden", timeout=25000) if a.E("!!document.querySelector('#you-map img')") else None
+    # a real map behind the rides, not just their lines on a blank card: roads, water and parks make for plenty of colours, all over it
+    look_ = a.E("""(async () => { const i = document.querySelector('#you-map img'); if (!i || i.hidden) return [0, 0]; const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); const d = x.getImageData(0, 0, c.width, c.height).data; const n = new Set(); const parts = new Set(); let was = '';
+      for (let y = 0; y < c.height; y += 2) for (let q = 0; q < c.width; q += 2) { const p = (y * c.width + q) * 4; const k = `${d[p] >> 2},${d[p + 1] >> 2},${d[p + 2] >> 2}`; n.add(k); if (q && k !== was) parts.add(`${Math.floor((4 * q) / c.width)}${Math.floor((4 * y) / c.height)}`); was = k; } return [n.size, parts.size]; })()""")
+    check('you: the rides are on a map, not a blank card', look_[0] >= 12 and look_[1] >= 10, f'{look_[0]} colours, detail in {look_[1]} of 16 parts')
     a.shot('you')
     a.g.click('#you-map'); a.w(1500); check('all rides on the map', a.vis('viewing') and a.E("SRC.rides.features.length") == 2 and not a.vis('you'))
     pt = a.E("(() => { const l = RIDES[0].line; const p = map.project(l[l.length >> 1]); return [p.x, p.y]; })()"); a.g.mouse.click(*pt); a.w(1200)

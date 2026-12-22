@@ -515,7 +515,9 @@ body:not(.map-ready) .maplibregl-ctrl-attrib { visibility: hidden; }
 .bars-cap { display: flex; justify-content: space-between; margin: 6px 6px 14px; font-size: 12.5px; color: var(--muted); }
 .bars[hidden] + .bars-cap { display: none; }
 .you-map { position: relative; display: block; width: 100%; height: 200px; margin: 10px 0 6px; border-radius: 22px; overflow: hidden; background: var(--solid); border: 1px solid var(--line); }
-.you-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.you-map canvas, .you-map img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.you-map img { animation: card-in .3s; } .you-map img[hidden] { display: none; } @keyframes card-in { from { opacity: 0; } }
+.card-stage { position: fixed; left: -3000px; top: 0; pointer-events: none; }
 .you-map span { position: absolute; left: 12px; bottom: 12px; padding: 8px 14px; border-radius: 999px; background: var(--ink); color: var(--on-ink); font-size: 14px; font-weight: 650; }
 .you-body .plist { margin: 0; overflow: visible; }
 .you-body .plist li:last-child, .you-body .plist li:last-child button { border-bottom: 0; }

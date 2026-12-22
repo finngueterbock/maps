@@ -1306,6 +1306,7 @@ function rideSummary(id, raw) {
   const meta = raw.find((x) => x.type === 'start') || {}; const pts = trimEnds(raw.filter((p) => Number.isFinite(p.la) && (p.acc || 0) < 40));
   if (pts.length < 5) return null;
   let m = 0; for (let i = 1; i < pts.length; i++) m += dist([pts[i - 1].lo, pts[i - 1].la], [pts[i].lo, pts[i].la]);
+  if (m < 200) return null;     // a tap on Go that went nowhere isn't a trip
   const name = (e) => (e && e.name && e.kind !== 'Me' ? e.name : '');
   return { id, t: pts[0].t, secs: Math.round((pts[pts.length - 1].t - pts[0].t) / 1000), metres: Math.round(m), mode: meta.mode === 'walk' || meta.bike === 'walk' ? 'walk' : 'cycle',
     from: name(meta.a), to: name(meta.b), a: [pts[0].la, pts[0].lo], b: [pts[pts.length - 1].la, pts[pts.length - 1].lo], line: slimLine(pts.map((p) => [p.lo, p.la])), go: Math.round(movingSecs(pts)), p: paceOf(pts) };
@@ -1318,6 +1319,7 @@ async function rideList(fresh) {
   if (RIDES && !fresh) return RIDES;
   const sums = rideSums(); let ids = []; try { ids = JSON.parse(N.rides()); } catch { /* */ } let changed = false;
   const now = JSON.parse(N.info()).ride;
+  for (const id of Object.keys(sums)) if (sums[id] && sums[id].metres < 200) { sums[id] = 0; changed = true; }     // kept before that rule
   for (const id of ids) {
     if ((sums[id] !== undefined && (!sums[id] || sums[id].go !== undefined)) || id === now) continue;     // no `go`: kept by a version before speeds
     let raw = []; try { raw = JSON.parse(N.ride(id)); } catch { /* */ }
@@ -1350,7 +1352,8 @@ const NORIDES = 'No rides yet. Record one with the red button, or go somewhere w
 function shareGpx(r) { log('tap', { b: 'gpx' }); if (N.shareRide) N.shareRide(r.id); }
 /* a ride on the map, or all of them, with a card at the bottom in place of the dock. `from` puts back what you came from. */
 const lineOf = (r) => ({ type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: r.line } });
-function boxOf(list) { let w = 180; let s = 90; let e = -180; let n = -90; for (const r of list) for (const [x, y] of r.line) { w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); } return [[w, s], [e, n]]; }
+const away = (r) => !r.line.some(inside);
+function boxOf(list) { const here = list.filter((r) => !away(r)); if (here.length) list = here; let w = 180; let s = 90; let e = -180; let n = -90; for (const r of list) for (const [x, y] of r.line) { if (here.length > 1 && !inside([x, y])) continue; w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); } return [[w, s], [e, n]]; }
 function viewOn(title, sub, list, from) {
   for (const id of ['you', 'rides', 'again']) $(id).hidden = true; S.viewing = true; S.viewFrom = from; S.follow = false; $('locate').classList.remove('follow'); document.body.classList.add('viewing');
   $('vw-title').textContent = title; $('vw-sub').textContent = sub; $('viewing').hidden = false; streetsVis();
@@ -1414,14 +1417,14 @@ async function showYou() {
   const far = Math.max(0, ...list.map((r) => r.metres)); const days = new Set(list.map((r) => new Date(r.t).toDateString())).size; const secs = sumOf(list, 'secs');
   $('you-tiles').replaceChildren(...[[secs < 3600 ? `${Math.round(secs / 60)}` : `${Math.round(secs / 360) / 10}`, secs < 3600 ? 'minutes' : 'hours'], [kmOf(far), 'longest, km'], [days, days === 1 ? 'day out' : 'days out']].map(([b, t]) => { const d = el('div'); d.append(el('b', '', String(b)), el('small', '', t)); return d; }));
   $('you-map').hidden = !list.length; if (!list.length) return;
-  $('you-map-text').textContent = list.length === 1 ? 'See it on the map' : `See all ${list.length} on the map`; $('you-map').onclick = () => showRides(list, SPANS[SET.span], from); drawRides(list);
+  $('you-map-text').textContent = list.length === 1 ? 'See it on the map' : `See all ${list.length} on the map`; $('you-map').onclick = () => showRides(list, SPANS[SET.span], from); mapCard($('you-map'), list);
 }
-// the shape of everywhere you've been, as a picture (the real map is a tap away)
-function drawRides(list) {
-  const c = $('you-map').querySelector('canvas'); const r = c.getBoundingClientRect(); const k = devicePixelRatio || 1; c.width = r.width * k; c.height = r.height * k; if (!r.width) return;
-  const [[w, s], [e, n]] = boxOf(list); const sq = Math.cos((((s + n) / 2) * Math.PI) / 180); const pad = 18 * k; const z = Math.min((c.width - pad * 2) / Math.max(1e-5, (e - w) * sq), (c.height - pad * 2) / Math.max(1e-5, n - s));
-  const x = c.getContext('2d'); x.strokeStyle = cssv('--accent'); x.lineWidth = 2 * k; x.lineJoin = x.lineCap = 'round'; x.globalAlpha = list.length > 5 ? 0.55 : 0.9;
-  for (const q of list) { x.beginPath(); q.line.forEach(([lo, la], i) => { const p = [c.width / 2 + (lo - (w + e) / 2) * sq * z, c.height / 2 - (la - (s + n) / 2) * z]; if (i) x.lineTo(...p); else x.moveTo(...p); }); x.stroke(); }
+// the shape of everywhere you've been, until the picture with the map under it is ready (mapcard.js)
+function drawRides(btn, list) {
+  const c = btn.querySelector('canvas'); const r = c.getBoundingClientRect(); const k = devicePixelRatio || 1; c.width = r.width * k; c.height = r.height * k; if (!r.width) return;
+  const [[w, s], [e, n]] = cardBox(list); const sq = Math.cos((((s + n) / 2) * Math.PI) / 180); const pad = 18 * k; const z = Math.min((c.width - pad * 2) / Math.max(1e-5, (e - w) * sq), (c.height - pad * 4) / Math.max(1e-5, n - s));
+  const x = c.getContext('2d'); x.strokeStyle = cssv('--accent'); x.lineWidth = 2 * k; x.lineJoin = x.lineCap = 'round'; x.globalAlpha = list.length > 200 ? 0.25 : list.length > 5 ? 0.55 : 0.9;
+  for (const q of list) { x.beginPath(); q.line.forEach(([lo, la], i) => { const p = [c.width / 2 + (lo - (w + e) / 2) * sq * z, c.height / 2 - pad - (la - (s + n) / 2) * z]; if (i) x.lineTo(...p); else x.moveTo(...p); }); x.stroke(); }
 }
 $('you-open').onclick = openYou;
 $('you-back').onclick = () => { $('you').hidden = true; };
