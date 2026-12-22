@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.PictureInPictureParams;
+import android.content.Context;
 import android.content.res.Configuration;
 import android.util.Rational;
 import android.content.Intent;
@@ -47,7 +48,7 @@ import java.util.Locale;
 /** The map and panels are a web page that comes with the app (web/ in the repo, served by Web); this is the phone around it:
  *  location, the compass, voice, buzzes, recording rides with the screen off, the map data and updates. */
 public class MainActivity extends Activity implements SensorEventListener {
-    private WebView web;
+    private Page web;
     private LocationManager lm;
     private TextToSpeech tts;
     private boolean ttsReady, watching;
@@ -58,6 +59,18 @@ public class MainActivity extends Activity implements SensorEventListener {
     private String insets = "{}";
     private volatile String opened;          // a place handed over by another app, waiting for the page to take it
     private boolean guiding, floating = true;
+
+    /**
+     * The page. Out of sight, Android's web view stops a page's timers after a minute, and newer ones can hold up its requests
+     * too, which a new route may need. So during a ride it isn't told it's out of sight. The page knows from "away", and leaves
+     * the map alone meanwhile.
+     */
+    private static final class Page extends WebView {
+        Page(Context c) { super(c); }
+        @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(RideService.running ? View.VISIBLE : v); }
+        /** The ride's over: back to how things are. */
+        void settle() { super.onWindowVisibilityChanged(getWindowVisibility()); }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle b) {
@@ -70,7 +83,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         });
         getWindow().setDecorFitsSystemWindows(false);
         getWindow().setNavigationBarContrastEnforced(false);
-        web = new WebView(this);
+        web = new Page(this);
         web.setBackgroundColor(Color.parseColor("#0f0c1d"));
         setContentView(web);
         web.setOnApplyWindowInsetsListener((v, in) -> {
@@ -192,9 +205,9 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
     }
 
-    @Override protected void onStart() { super.onStart(); Updater.foreground = true; }
+    @Override protected void onStart() { super.onStart(); Updater.foreground = true; push("away", "{\"on\":false}"); }
     @Override protected void onStop() {
-        super.onStop(); Updater.foreground = false;
+        super.onStop(); Updater.foreground = false; push("away", "{\"on\":true}");
         // a new version that's been fetched goes on now you've left the app (not during a ride; the updater checks).
         // Not when the screen just went off with the app open: you'd wake the phone to find it gone. The background check does it later.
         if (!isChangingConfigurations() && getSystemService(PowerManager.class).isInteractive()) Updater.run(this, "closed");
@@ -214,7 +227,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         push("pause", "{}");
         watch(false); sm.unregisterListener(this);
         // while recording, the page keeps running on the ride service's positions, so turns are still spoken with the screen off
-        if (RideService.running) { RideService.listener = p -> push("ride", p.toString()); Store.log(this, "app", "background, still guiding"); }
+        if (RideService.running) { RideService.listener = MainActivity.this::ride; Store.log(this, "app", "background, still guiding"); }
         else web.onPause();
         super.onPause();
     }
@@ -262,6 +275,12 @@ public class MainActivity extends Activity implements SensorEventListener {
         runOnUiThread(() -> web.evaluateJavascript("window.fromPhone&&fromPhone('" + what + "'," + json + ")", null));
     }
 
+    /** From the ride service: where you are, and when the ride ends (from the notification, say, with the app out of sight). */
+    private void ride(JSONObject p) {
+        push("ride", p.toString());
+        if ("end".equals(p.optString("type"))) runOnUiThread(() -> { if (web != null) web.settle(); });
+    }
+
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
         Store.log(this, "app", "permissions", Store.obj("location", can()));
         watch(true); push("perms", perms());
@@ -288,7 +307,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         }
         @JavascriptInterface public void start(String meta) {
             if (!can()) { ask(); return; }
-            RideService.listener = p -> push("ride", p.toString());
+            RideService.listener = MainActivity.this::ride;
             Intent i = new Intent(MainActivity.this, RideService.class).putExtra("meta", meta);
             startForegroundService(i);
         }
@@ -296,7 +315,7 @@ public class MainActivity extends Activity implements SensorEventListener {
             RideService s = RideService.self;
             return s == null ? "" : String.valueOf(s.finish(why));
         }
-        @JavascriptInterface public void listen() { RideService.listener = p -> push("ride", p.toString()); }
+        @JavascriptInterface public void listen() { RideService.listener = MainActivity.this::ride; }
         @JavascriptInterface public void lite(boolean on) {
             RideService.lite = on;
             if (RideService.running) startService(new Intent(MainActivity.this, RideService.class).setAction("lite").putExtra("on", on));

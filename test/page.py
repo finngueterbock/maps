@@ -110,6 +110,34 @@ def repeats(p):
     check('repeats: no errors', not a.errs, a.errs[:3]); check('repeats: nothing fetched from anywhere else', not a.outside, a.outside[:3]); a.close()
 
 
+def guiding(p):
+    """a trip with the clock wound on: waiting, stops and new routes don't upset the arrival time, and it only speaks up when it should"""
+    a = Page(p); _, h, to = two_places(a)
+    a.loc(h['lat'], h['lon']); a.E("S.to = %s; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000)
+    a.E("""(() => { const real = Date.now.bind(Date); let ahead = 0; Date.now = () => real() + ahead; window.spoken = []; const was = window.say; window.say = (t) => { spoken.push(t); was(t); };
+      // you're m metres along the route and `off` to the right of it, `secs` after the last time
+      window.put = (m, off = 0, secs = 1, spd = 5) => { const { o, c } = S.nav || { o: S.res.options[S.sel], c: cumul(S.res.options[S.sel].line) }; const [x, y] = posAt(o.line, c, m); const b = ((bearingOf([x, y], posAt(o.line, c, m + 20)) + 90) * Math.PI) / 180;
+        ahead += secs * 1000; fromPhone('loc', { la: y + (off * Math.cos(b)) / 111320, lo: x + (off * Math.sin(b)) / (111320 * Math.cos((y * Math.PI) / 180)), acc: 5, spd, t: Date.now() }); };
+      window.ride = (to, pace = 1) => { const n = S.nav; const v = n.o.metres / n.o.secs / pace; for (let m = n.m; m < to; m += v * 2) put(m, 0, 2, v); }; })()""")
+    # standing 60 m from where the line starts, as in a big building
+    a.E("put(5, 60, 1, 0); $('go').click()"); a.w(500); a.E("for (let i = 0; i < 60; i++) put(5, 60 + (i % 5), 1, 0)"); a.w(300)
+    check('standing away from the line before setting off: no new route', a.E("S.nav.reroutes === 0 && !S.nav.going && !spoken.includes('Rerouting')"))
+    a.E("ride(700)"); check('riding as planned: the wait and the pace leave the arrival time alone', a.E("S.nav.going && Math.abs(paceNow(S.nav) - 1) < 0.03"), a.E("[S.nav.act, S.nav.due].map(Math.round)"))
+    t = a.E("S.nav.act"); a.E("for (let i = 0; i < 300; i++) put(S.nav.m, 0, 1, 0)"); check('five minutes at a level crossing: 90 s of it counts', 60 <= a.E("S.nav.act") - t <= 95, a.E("S.nav.act") - t)
+    # a road that changes its name shows, but isn't spoken
+    a.E("S.nav.o.steps = [{ m: S.nav.m + 60, kind: 'continue', mod: '', a: 0, onto: 'Somewhere Else', text: 'Carry on onto Somewhere Else' }, ...S.nav.o.steps.filter((s) => s.m > S.nav.m + 200)]; put(S.nav.m + 8)")
+    shown = a.E("$('turn-name').textContent"); a.E("ride(S.nav.m + 100)"); check('a new name on the same road: on screen, not spoken', shown == 'Somewhere Else' and not a.E("spoken.some((t) => /carry on/i.test(t))"), shown)
+    # off the route with the screen off
+    a.E("fromPhone('away', { on: true })"); a.w(1000); a.E("window.was = { o: S.nav.o, act: S.nav.act, at: map.getCenter().toArray().join(), m: S.nav.m }; for (let i = 1; i <= 14; i++) put(was.m, i * 12, 1)")
+    a.g.wait_for_function("S.nav.o !== was.o", timeout=30000); a.w(300)
+    check('off the route with the screen off: one new route, said once', a.E("S.nav.reroutes") == 1 and a.E("spoken.filter((t) => t === 'Rerouting').length") == 1, a.E("spoken.slice(-2)"))
+    check('the map is left alone meanwhile', a.E("map.getCenter().toArray().join() === was.at")); check('and the pace so far is kept', a.E("S.nav.act >= was.act"))
+    a.E("fromPhone('away', { on: false })"); a.w(1200); check('back on screen: the map is on you', a.E("dist(map.getCenter().toArray(), [S.me.lo, S.me.la])") < 400 and a.E("map.getCenter().toArray().join() !== was.at"))
+    a.E("ride(S.nav.m + 200, 1.5); keepNav()"); check('riding slower than planned: later, but not by all of it', 1.02 < a.E("paceNow(S.nav)") < 1.3, a.E("paceNow(S.nav)")); a.shot('guiding-late')
+    k = a.E("(() => { const k = JSON.parse(localStorage.getItem('maps.nav')); return [k.act === S.nav.act, k.due === S.nav.due, k.going]; })()"); check('kept, in case the page starts again', k == [True, True, True], k)
+    a.E("$('nav-end').click()"); a.w(1500); check('guiding: no errors', not a.errs, a.errs[:3]); a.close()
+
+
 def suggestions(a):
     """the trip you're likely to make, on the made-up rides: at a few times and places, then the card itself"""
     a.E("""(() => { const g = trips(RIDES).all[0].at; const p = (x, name, cat) => ({ name, cat, lat: x[0], lon: x[1], kind: 'Saved' });
@@ -204,9 +232,10 @@ def options(p):
 
 with sync_playwright() as p:
     if '--pictures' in sys.argv: k = sys.argv.index('--pictures'); pictures(p, *sys.argv[k + 1:k + 3]); sys.exit(1 if bad else 0)
+    if '--guiding' in sys.argv: guiding(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--options' in sys.argv: options(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     repeats(p)
-    if not ONLY: options(p)
+    if not ONLY: options(p); guiding(p)
     if ONLY: print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     a = Page(p)
     check('opens with no errors', not a.errs, a.errs[:3])

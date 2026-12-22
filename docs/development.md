@@ -112,6 +112,7 @@ To see the page's console and inspect it, open `chrome://inspect` in Chrome on t
 | Round trips | `loop()` in `web/offline.js` |
 | Search | `find()` in `web/offline.js`, and the index in `pipeline/places.py` |
 | The plan sheet, guiding, the done card | `web/maps.js`, `web/index.html` |
+| The arrival time and new routes on the way | `countPace()`, `navStep()` and `reroute()` in `web/maps.js`; `python test/page.py --guiding` checks them |
 | The turn arrow | `web/turns.js`, and `arrow()` in `RideService.java` for the notification |
 | Spoken turns | `say()` calls in `web/maps.js`, spoken by `MainActivity` |
 | Costs | `pipeline/costs.py` (see [routing.md](routing.md)) |

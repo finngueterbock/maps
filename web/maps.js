@@ -367,6 +367,7 @@ window.fromPhone = (what, d) => {
   else if (what === 'colors') { phoneColours(); restyle(); }
   else if (what === 'pip') { S.pip = !!d.on; document.body.classList.toggle('pip', S.pip); log('floating', { on: S.pip, w: innerWidth, h: innerHeight }); pipLayers(); if (S.nav && S.me) setTimeout(() => camera(S.me, true), 300); }
   else if (what === 'open') opened();
+  else if (what === 'away') { S.away = !!d.on; if (!S.away && S.nav && S.me && S.nav.follow) camera(S.me, true); }     // off the screen altogether, not in the floating window
 };
 $('locate').onclick = () => {
   if (!S.me) { N.ask(); toast('Finding you…'); return; }
@@ -944,7 +945,7 @@ function glideStop() { cancelAnimationFrame(glideId); glideId = 0; }
 function glide(to) {
   const n = S.nav; const from = n.pos; n.pos = to; glideStop();
   const put = (q) => { me.setLngLat(q.ll); navEl.style.transform = `rotate(${q.brg}deg)`; };
-  if (!from || lite() || document.hidden) { put(to); return; }
+  if (!from || lite() || document.hidden || S.away) { put(to); return; }
   const t0 = performance.now(); const T = 900; const turn = ((to.brg - from.brg + 540) % 360) - 180;
   const step = (t) => {
     const f = Math.min(1, (t - t0) / T); const e = f * (2 - f);
@@ -957,10 +958,10 @@ function glide(to) {
 const ROT = { left: -90, right: 90, 'slight left': -45, 'slight right': 45, 'sharp left': -135, 'sharp right': 135, uturn: 180 };
 // the trip being guided is kept on the phone too, so it carries on if the page has to start again mid-ride
 const NAVKEY = 'maps.nav';
-function keepNav() { const n = S.nav; if (!n) { localStorage.removeItem(NAVKEY); return; } try { localStorage.setItem(NAVKEY, JSON.stringify({ o: n.o, first: n.first, started: n.started, reroutes: n.reroutes, left: n.left, to: S.to, plan: S.plan })); } catch { /* too big: no matter */ } }
+function keepNav() { const n = S.nav; if (!n) { localStorage.removeItem(NAVKEY); return; } try { localStorage.setItem(NAVKEY, JSON.stringify({ o: n.o, first: n.first, started: n.started, reroutes: n.reroutes, left: n.left, act: n.act, due: n.due, going: n.going, to: S.to, plan: S.plan })); } catch { /* too big: no matter */ } }
 function go() {
   const o = S.res.options[S.sel]; const p = S.plan;
-  S.nav = { o, first: o, c: cumul(o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: Date.now(), reroutes: 0, left: S.stops.slice() };
+  S.nav = { o, first: o, c: cumul(o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: Date.now(), reroutes: 0, left: S.stops.slice(), act: 0, due: 0, going: false };
   const meta = { kind: 'nav', plan: p.id, mode: SET.mode, goal: SET.goal, oneway: SET.oneway, lite: lite(), saver: SAVER.on, a: p.a, b: p.b, to: [S.to.lat, S.to.lon], option: { name: o.name, match: o.match, secs: o.secs, metres: o.metres, line: o.line, steps: o.steps, via: o.via } };
   guideScreen(o); startRecording(meta); keepNav();
   log('go', { option: o.name, secs: o.secs, metres: o.metres });
@@ -970,7 +971,7 @@ function go() {
 // back into a trip after the page started again (the ride itself never stopped)
 function resumeNav(k, info) {
   S.to = k.to; S.plan = k.plan; S.res = null;
-  S.nav = { o: k.o, first: k.first || k.o, c: cumul(k.o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: k.started, reroutes: k.reroutes || 0, left: k.left || [] };
+  S.nav = { o: k.o, first: k.first || k.o, c: cumul(k.o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: k.started, reroutes: k.reroutes || 0, left: k.left || [], act: k.act || 0, due: k.due || 0, going: !!k.going };
   S.ride = { started: info.started, metres: info.metres || 0, secs: 0, meta: { kind: 'nav' } }; $('rec').hidden = false; $('record').classList.add('on');
   guideScreen(k.o); log('nav resumed', { option: k.o.name, ago: Math.round((Date.now() - k.started) / 1000) });
   showStep(); if (S.me) navStep(S.me);
@@ -982,6 +983,15 @@ function guideScreen(o) {
 }
 $('go').onclick = go;
 function nextStep() { const n = S.nav; return n.o.steps.find((s) => s.m > n.m + 4) || n.o.steps[n.o.steps.length - 1]; }
+// the next turn to speak: a road that only changes its name shows on screen, but there's nothing to do about it
+function nextTurn() { const n = S.nav; return n.o.steps.find((s) => s.m > n.m + 4 && s.kind !== 'continue') || n.o.steps[n.o.steps.length - 1]; }
+// after a new route: the next turn, with how far it is unless you're on it
+function sayNext() {
+  const n = S.nav; const s = nextTurn(); const g = s.m - n.m; const near = g <= 60;
+  if (g < 260) { n.said[`${s.m}f`] = 1; if (near) n.said[`${s.m}n`] = 1; }     // not again a second later
+  if (s.kind === 'arrive') say('Straight on to the end');
+  else say(near ? s.text : `In ${g >= 1050 ? `${(g / 1000).toFixed(1).replace('.0', '')} kilometres` : roundM(g)}, ${lower(s.text)}`);
+}
 function showStep() {
   const n = S.nav; const s = nextStep(); const togo = Math.max(0, s.m - n.m);
   $('turn-dist').textContent = s.kind === 'arrive' && togo < 30 ? 'Here' : fmtKm(togo).replace(' ', ' ');
@@ -989,11 +999,9 @@ function showStep() {
   $('turn-then').textContent = s.then || (s.kind === 'turn' ? s.text.split(' onto')[0] : '');
   drawBend($('arrow'), s); $('arrow2').toggleAttribute('hidden', !s.then); if (s.then) drawBend($('arrow2'), n.o.steps[n.o.steps.indexOf(s) + 1] || s);
   $('turn').classList.toggle('soon', togo < 60 && s.kind !== 'arrive');
-  const so = (Date.now() - n.started) / 1000; const plannedSoFar = n.o.secs * (n.m / n.o.metres);
-  const pace = so > 180 && n.m > 400 && plannedSoFar > 60 ? Math.min(1.4, Math.max(0.75, so / plannedSoFar)) : 1;     // your pace so far against the plan
-  const left = n.o.secs * Math.max(0, 1 - n.m / n.o.metres) * pace; const late = (Date.now() - n.started) / 1000 - n.o.secs * (n.m / n.o.metres);
+  const left = n.o.secs * Math.max(0, 1 - n.m / n.o.metres) * paceNow(n);
   $('nav-left').textContent = fmtMin(left); $('nav-min').hidden = left >= 3600; $('nav-eta').textContent = clock(Date.now() + left * 1000); $('nav-km').textContent = ((n.o.metres - n.m) / 1000).toFixed(1);
-  n.late = Math.round(late);
+  n.late = Math.round(n.act - n.due);
   guideNote(s, togo, left);
 }
 /* the phone's side of guiding: the app shows over the lock screen, the next turn sits in the notification (and on the lock screen),
@@ -1011,13 +1019,31 @@ function guideNote(s, togo, left) {
   lastGuide = k; guideAt = now;
   N.guide(JSON.stringify({ dist, text, sub, mod: arrive ? '' : s.mod || '', a: bendOf(s), arrive: arrive || s.kind === 'stop', frac: Math.min(1, S.nav.m / S.nav.o.metres) }));
 }
+// your pace against the plan, for the arrival time: the seconds you've taken (act) and the seconds the plan gave for the same
+// stretch (due), added up over the whole trip, so a new route part way doesn't upset it. Not counted: waiting before you set off,
+// more than 90 s of any stop, and time off the route. Early on the plan is the better guess, so it starts from there: PACE_LEAN is
+// how strongly, in seconds. 600 did best over a couple of hundred recorded rides, played back as riders from 20% faster to 20% slower
+const PACE_LEAN = 600;
+const paceNow = (n) => Math.min(1.4, Math.max(0.7, (n.act + PACE_LEAN) / (n.due + PACE_LEAN)));
+function countPace(n, on) {
+  const now = Date.now(); const dt = n.at ? Math.min(60, (now - n.at) / 1000) : 0; n.at = now;
+  const was = n.paceAt && n.paceAt.o === n.o ? n.paceAt.m : null; n.paceAt = { o: n.o, m: n.m };
+  if (!n.going || !on || was === null) return;
+  const dm = n.m - was; n.halt = dm > 1 ? 0 : (n.halt || 0) + dt; if (n.halt > 90) return;
+  if (dm > 60 + 15 * dt) return;     // a jump along the line (a short cut), not riding
+  n.act += dt; n.due += (n.o.secs * dm) / n.o.metres;
+}
 function navStep(p) {
   const n = S.nav; const at = [p.lo, p.la];
-  let pr = project(n.o.line, n.c, at, n.i - 30, n.i + 400);
-  if (pr.d > 60) pr = project(n.o.line, n.c, at, 1, n.o.line.length);
+  if (!n.from) n.from = at;
+  if (!n.going && dist(n.from, at) > 40) { n.going = true; log('set off', { waited: Math.round((Date.now() - n.started) / 1000) }); }
+  // until you've set off, only the start of the line counts: standing still, GPS wobble could match a later bit that passes close by
+  let pr = n.going ? project(n.o.line, n.c, at, n.i - 30, n.i + 400) : project(n.o.line, n.c, at, 1, Math.max(2, n.c.findIndex((x) => x > 80) + 1 || n.c.length));
+  if (n.going && pr.d > 60) pr = project(n.o.line, n.c, at, 1, n.o.line.length);
   const good = (p.acc || 10) < 35;
   if (pr.d < 30 || !good) { n.i = pr.i; n.m = Math.max(n.m, pr.m); n.offSince = 0; }
   else if (!n.offSince) n.offSince = Date.now();
+  countPace(n, !n.offSince);
   shine();
   $('nav-speed').textContent = p.spd >= 0 ? Math.round(p.spd * 3.6) : '—';
   { const k = p.spd >= 0 ? p.spd * 3.6 : -1; const c = k < 0 ? '' : k < 15 ? 's0' : k < 20 ? 's1' : k < 25 ? 's2' : 's3'; const e = $('speed'); if (!e.classList.contains(c)) { e.classList.remove('s0', 's1', 's2', 's3'); if (c) e.classList.add(c); } }
@@ -1028,13 +1054,15 @@ function navStep(p) {
   setSrc('done', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [...n.o.line.slice(0, n.i), ll] } }] });
   showStep();
   // speak and buzz ahead of turns: further out when moving fast
-  const s = nextStep(); const togo = s.m - n.m; const v = Math.max(3, p.spd || 4); const far = Math.min(250, Math.max(90, v * 18)); const near = Math.max(25, v * 6);
+  const s = nextTurn(); const togo = s.m - n.m; const v = Math.max(3, p.spd || 4); const far = Math.min(250, Math.max(90, v * 18)); const near = Math.max(25, v * 6);
   const key = `${s.m}`;
   if (s.kind !== 'arrive') {
     if (togo < far && togo > near * 1.6 && !n.said[`${key}f`]) { n.said[`${key}f`] = 1; say(`In ${roundM(togo)}, ${lower(s.text)}`); }
     if (togo < near && !n.said[`${key}n`]) { n.said[`${key}n`] = 1; n.said[`${key}f`] = 1; say(s.text + (s.then ? `, ${s.then}` : '')); if (buzzy()) N.buzz(/left/.test(s.mod) ? '90,120,90' : /right/.test(s.mod) ? '90,120,90,120,90' : '200'); }
   } else if (togo < 25) { arrive(); return; }
-  if (n.offSince && Date.now() - n.offSince > 7000 && Date.now() - n.lastReroute > 15000) reroute(p);
+  // a new route once you've been off this one for 7 s, and only if you've moved since you set off or since the last one: standing
+  // in a building or a park, the line can start further away than that
+  if (n.offSince && Date.now() - n.offSince > 7000 && Date.now() - n.lastReroute > 15000 && !n.asking && dist(n.turnedAt || n.from, at) > 40) reroute(p);
   if (n.follow) camera(on ? { ...p, lo: ll[0], la: ll[1], brg, spd: Math.max(p.spd || 0, 2), snap: true } : p);
 }
 const roundM = (m) => (m > 150 ? `${Math.round(m / 50) * 50} metres` : `${Math.round(m / 10) * 10} metres`);
@@ -1044,13 +1072,15 @@ const buzzy = () => SET.buzz && SET.mode === 'walk';
 function say(t) { if (SET.voice) N.say(t); log('said', { t }); }
 let camAt = 0;
 function camera(p, now_) {
+  if (S.away && !now_) return;     // nobody's looking
   const now = Date.now(); if (lite() && !now_ && now - camAt < 4000) return; camAt = now;
   const brg = p.snap || (p.spd > 1.8 && Number.isFinite(p.brg)) ? p.brg : S.heading !== null ? S.heading : map.getBearing();
   map.easeTo({ center: [p.lo, p.la], bearing: brg, pitch: SET.d3 && !lite() ? 55 : 0, zoom: ((p.spd || 0) > 7 ? 16.4 : 17) - (S.pip ? 0.8 : 0) - (S.nav && (() => { const t = nextStep(); const g = t.m - S.nav.m; return t.kind !== 'arrive' && g < 150 && g > 10; })() ? 0.6 : 0), duration: lite() ? 0 : 900, offset: [0, innerHeight * (S.pip ? 0.12 : 0.18)] });
 }
 $('recentre').onclick = () => { const n = S.nav; n.follow = true; $('recentre').hidden = true; if (n.pos && n.pos.on && S.me) camera({ ...S.me, lo: n.pos.ll[0], la: n.pos.ll[1], brg: n.pos.brg, snap: true }); else if (S.me) camera(S.me); };
 async function reroute(p) {
-  const n = S.nav; n.lastReroute = Date.now(); n.reroutes++; log('reroute', { off: Math.round(project(n.o.line, n.c, [p.lo, p.la], 1, n.o.line.length).d), m: Math.round(n.m) }); say('Rerouting');
+  const n = S.nav; n.lastReroute = Date.now(); n.reroutes++; log('reroute', { off: Math.round(project(n.o.line, n.c, [p.lo, p.la], 1, n.o.line.length).d), m: Math.round(n.m), away: !!S.away }); if (n.told !== n.offSince) { n.told = n.offSince; say('Rerouting'); }
+  const mine = n.asking = {}; const old = n.o;
   N.send('feedback', `${S.ride ? S.ride.id || S.plan.id : S.plan.id}-off-${n.reroutes}`, JSON.stringify({ plan: S.plan.id, kind: 'left route', at: [p.la, p.lo], m: Math.round(n.m), option: n.o.name }));
   try {
     const keep = n.left.filter((x, i) => ((n.o.stops || [])[i] ? n.o.stops[i].m : Infinity) > n.m + 25);     // stops still ahead
@@ -1060,12 +1090,14 @@ async function reroute(p) {
       for (let k = 1; k <= 4; k++) { const m = n.m + 300 + ((tot - n.m - 300) * k) / 5; if (m < tot - 200) { const j = n.c.findIndex((x) => x >= m); if (j > 0) via.push([n.o.line[j][1], n.o.line[j][0]]); } }
     }
     const r = await api('/api/plan', { ...S.plan.body, loop: undefined, mins: S.plan.body.loop ? undefined : S.plan.body.mins, a: [p.la, p.lo], via });
-    if (!S.nav || r.error || !r.options) return;
+    if (S.nav !== n || n.o !== old || r.error || !r.options) return;     // ended, or you've asked for another way meanwhile
+    if (!n.offSince) { log('reroute not needed'); return; }     // back on the line before it came
     if (S.plan.body.loop) for (const o of r.options) o.steps = o.steps.filter((x) => x.kind !== 'stop');
     nameStops(r.options, keep); n.left = keep;
     const o = r.options.find((x) => x.name.startsWith(n.o.name.split(',')[0])) || r.options[0];
-    Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); showStep(); keepNav(); say(nextStep().text);
-  } catch { /* keep the old line; try again in a bit */ }
+    Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); n.turnedAt = [p.lo, p.la]; showStep(); keepNav(); sayNext();
+    log('rerouted', { ms: Date.now() - n.lastReroute, away: !!S.away });
+  } catch (e) { log('reroute failed', { e: String(e) }); /* keep the old line; try again in a bit */ } finally { if (n.asking === mine) n.asking = null; }
 }
 /* the trip bar is the top of a sheet: drag it up for the trip so far and the options, down to put them away (or tap it) */
 const navShut = () => Math.max(0, $('navsheet').offsetHeight - $('navbar').offsetHeight);
@@ -1145,13 +1177,13 @@ async function navReplan(left, want, words) {
     const pick = want === 'fast' ? r.options.find((x) => /fastest/i.test(x.name)) || r.options.reduce((x, y) => (y.secs < x.secs ? y : x)) : want === 'best' ? r.options.find((x) => /^best/i.test(x.name)) : r.options.find((x) => x.name.startsWith(n.o.name.split(',')[0]));
     const o = pick || r.options[0];
     Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); showStep(); keepNav();
-    log('nav replanned', { want, stops: left.length, option: o.name, secs: o.secs, offline: !!r.offline }); say(`${fmtMin(o.secs)} minutes. ${nextStep().text}`);
+    log('nav replanned', { want, stops: left.length, option: o.name, secs: o.secs, offline: !!r.offline }); say(`${fmtMin(o.secs)} minutes`);
     if (S.me) navStep(S.me);
   } catch { toast("Couldn't plan that", 3500); }
 }
 function arrive() {
   say(`You've arrived${S.to ? ` at ${S.to.name}` : ''}`); if (buzzy()) N.buzz('60,80,60,80,200');
-  log('arrived', { secs: Math.round((Date.now() - S.nav.started) / 1000), planned: S.nav.o.secs, reroutes: S.nav.reroutes });
+  log('arrived', { secs: Math.round((Date.now() - S.nav.started) / 1000), planned: S.nav.first.secs, reroutes: S.nav.reroutes });
   endNav('arrived');
 }
 $('nav-end').onclick = () => { log('tap', { b: 'end nav' }); endNav('ended'); };
@@ -1205,7 +1237,9 @@ function finished(id, r, nav) {
   for (let i = 1; i < pts.length; i++) {
     m += dist([pts[i - 1].lo, pts[i - 1].la], [pts[i].lo, pts[i].la]); if (pts[i].spd) top = Math.max(top, pts[i].spd);
   }
-  const secs = Math.round(r.started ? (Date.now() - r.started) / 1000 : pts.length > 1 ? (pts[pts.length - 1].t - pts[0].t) / 1000 : 0);
+  // from setting off to getting there: standing about at either end isn't the trip (the same as in your rides)
+  const trip = pts.length > 1 ? trimEnds(pts) : pts; const all = Math.round(r.started ? (Date.now() - r.started) / 1000 : pts.length > 1 ? (pts[pts.length - 1].t - pts[0].t) / 1000 : 0);
+  const secs = trip.length > 1 && trip.length < pts.length ? Math.round((trip[trip.length - 1].t - trip[0].t) / 1000) : all;
   hideRide(); setSrc('track', { type: 'FeatureCollection', features: pts.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map((p) => [p.lo, p.la]) } }] : [] });
   let same = null;
   if (nav) {
@@ -1218,7 +1252,7 @@ function finished(id, r, nav) {
   $('done-match').textContent = nav ? `${same === null ? '' : `${same}% on the planned route. `}Planned ${fmtMin(nav.first.secs)} min, took ${fmtMin(secs)}.` : `${pts.length} points recorded.`;
   $('ask-route').hidden = !nav; verdict = null; reasons.clear(); $('note').value = '';
   [...$('verdict').children, ...$('reasons').children].forEach((b) => b.classList.remove('on'));
-  doneCtx = { id, nav: nav ? { plan: S.plan && S.plan.id, option: nav.first.name, planned: nav.first.secs, metres: nav.first.metres, reroutes: nav.reroutes, late: nav.late } : null, metres: Math.round(m), secs, moving: Math.round(moving), top: Math.round(top * 36) / 10, same };
+  doneCtx = { id, nav: nav ? { plan: S.plan && S.plan.id, option: nav.first.name, planned: nav.first.secs, metres: nav.first.metres, reroutes: nav.reroutes, late: nav.late } : null, metres: Math.round(m), secs, waited: all - secs, moving: Math.round(moving), top: Math.round(top * 36) / 10, same };
   $('done-title').textContent = m < 150 ? 'Ended early' : nav && nav.o && m > nav.first.metres * 0.8 ? 'Nice one' : nav ? 'Ended' : 'Nice one';
   $('done').hidden = false; document.body.classList.add('finished');
   if (pts.length > 1) { let w = 180; let s = 90; let e = -180; let n = -90; for (const p of pts) { w = Math.min(w, p.lo); e = Math.max(e, p.lo); s = Math.min(s, p.la); n = Math.max(n, p.la); } map.fitBounds([[w, s], [e, n]], { padding: { top: 80, bottom: $('done').getBoundingClientRect().height + 30, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 }); }
@@ -1620,7 +1654,8 @@ function showCity() {
 function dataNow() { try { return JSON.parse(N.data()); } catch { return { have: false }; } }
 function showData() {
   const d = dataNow(); const t = $('data-text'); const b = $('data-get');
-  if (d.busy) { t.textContent = d.paused ? `Waiting for a connection${d.size ? `. ${Math.round((100 * d.got) / d.size)}% done` : ''}` : d.size ? `Downloading… ${Math.round((100 * d.got) / Math.max(1, d.size))}% of ${mb(d.size)}` : 'Checking…'; b.textContent = 'Stop'; setTimeout(() => { if (optNow === 'data') showData(); }, 800); }
+  if (d.wifi) { t.textContent = `A newer version${d.size ? ` (${mb(d.size)})` : ''} downloads by itself next time you're on Wi-Fi.`; b.textContent = 'Download now'; }
+  else if (d.busy) { t.textContent = d.paused ? `Waiting for a connection${d.size ? `. ${Math.round((100 * d.got) / d.size)}% done` : ''}` : d.size ? `Downloading… ${Math.round((100 * d.got) / Math.max(1, d.size))}% of ${mb(d.size)}` : 'Checking…'; b.textContent = 'Stop'; setTimeout(() => { if (optNow === 'data') showData(); }, 800); }
   else if (d.ready) { t.textContent = `Newer map data is downloaded. It goes on next time maps opens.`; b.textContent = 'Use it now'; }
   else if (d.have) { t.textContent = `${REGION.name}, made ${dateOf(d.stamp)}. ${mb(d.bytes)} on the phone.${d.newer ? ` A newer version is out${d.newerBytes ? ` (${mb(d.newerBytes)} to get)` : ''}.` : ''}${d.error ? ` Last check: ${d.error}` : ''}`; b.textContent = d.newer ? 'Update' : 'Check'; }
   else { t.textContent = `${REGION.name}: the map, routing and search, about ${d.size ? mb(d.size) : 'a few hundred MB'}.${d.error ? ` Last try: ${d.error}` : ''}`; b.textContent = 'Download'; }

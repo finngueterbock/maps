@@ -29,7 +29,7 @@ import java.util.Map;
  * straight away, the first time, or when you ask). Each city's data stays on the phone when you change to another.
  */
 final class Data {
-    static volatile boolean busy, stop, paused;     // paused: waiting for a connection
+    static volatile boolean busy, stop, paused, wifi;     // paused: waiting for a connection; wifi: for Wi-Fi, as you haven't asked for it
     static volatile long got, size;
     static volatile String error;
     private static volatile String fetching = "", waiting = "";     // the city being downloaded (one at a time), and the one to download next
@@ -124,7 +124,7 @@ final class Data {
         boolean newer = here != null && there != null && there.has("stamp") && !there.optString("stamp").equals(here.optString("stamp"));
         boolean ready = new File(next(c, city), "data.json").exists();
         return Store.obj("have", here != null, "stamp", here == null ? "" : here.optString("stamp"), "bytes", bytes, "busy", mine, "got", got,
-            "paused", wait && paused, "size", mine ? size : (there != null && there.has("files") ? (here == null ? toFetch(c, city, there) : 0) : 0),
+            "paused", wait && paused, "wifi", wait && paused && wifi, "size", mine ? size : (there != null && there.has("files") ? (here == null ? toFetch(c, city, there) : 0) : 0),
             "newer", newer && !ready, "newerBytes", newer && there != null ? toFetch(c, city, there) : 0, "ready", ready,
             "checked", p.getLong("checked:" + city, 0), "error", error, "source", BuildConfig.DATA_URL.isEmpty() ? "" : BuildConfig.DATA_URL).toString();
     }
@@ -156,7 +156,12 @@ final class Data {
                 JSONObject m = manifest(c, city); error = null; JSONObject here = read(new File(dir(c, city), "data.json"));
                 // newer data than the phone has: fetch it now if that's on Wi-Fi (it goes into use next time the app opens)
                 boolean newer = here != null && !m.optString("stamp").equals(here.optString("stamp")) && !new File(next(c, city), "data.json").exists();
-                if (newer && !busy && city.equals(city(c)) && !metered(c)) { Store.log(c, "data", "newer data, fetching on wi-fi", Store.obj("stamp", m.optString("stamp"))); get(c, false); }
+                // (not on Wi-Fi: it's left with Android, which starts it when the phone next is, whether or not the app's open)
+                boolean yours = city.equals(prefs(c).getString("want", "")) && prefs(c).getBoolean("asked", false);     // one you asked for is under way or waiting: left alone
+                if (newer && !busy && !yours && city.equals(city(c))) {
+                    boolean now = !metered(c); Store.log(c, "data", now ? "newer data, fetching on wi-fi" : "newer data, waiting for wi-fi", Store.obj("stamp", m.optString("stamp")));
+                    get(c, false); if (!now) { size = toFetch(c, city, m); paused = true; wifi = true; }
+                }
             } catch (Exception e) { if (city.equals(city(c))) error = String.valueOf(e.getMessage()); Store.log(c, "data", "check failed", Store.err(e)); }
         }, "data-check").start();
     }
@@ -173,7 +178,7 @@ final class Data {
         if (waiting.equals(city) && !paused || busy && !stop && fetching.equals(city)) return;
         prefs(c).edit().putString("want", city).putBoolean("asked", asked).commit();
         if (!paused || !waiting.equals(city)) { got = 0; size = 0; }
-        waiting = city; paused = false; stop = true; error = null;
+        waiting = city; paused = false; wifi = false; stop = true; error = null;
         JSONObject m = null; try { m = new JSONObject(prefs(c).getString("remote:" + city, "{}")); } catch (Exception ignored) { }
         Fetch.map(c, city, m == null ? 0 : toFetch(c, city, m), asked);
     }
@@ -199,7 +204,7 @@ final class Data {
     private static boolean fetchAll(Context c, String city, boolean asked) {
         SharedPreferences pr = prefs(c);
         if (!city.equals(pr.getString("want", ""))) return false;     // stopped, or another city asked for, while waiting
-        paused = false;
+        paused = false; wifi = false;
         stop = false; error = null; got = 0; size = 0; fetching = city; busy = true; waiting = "";
         try {
             JSONObject m = manifest(c, city); File nx = next(c, city); nx.mkdirs();

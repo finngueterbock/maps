@@ -43,5 +43,5 @@ async function suggest(now = new Date()) {
 }
 // again when you've moved, and every minute as the time goes by
 function suggestMoved() { if (!sugAt || !S.me || apart(sugAt, { lat: S.me.la, lon: S.me.lo }) > 150) suggest(); }
-setInterval(() => { if (!document.hidden) suggest(); }, 60000);
+setInterval(() => { if (!document.hidden && !S.away) suggest(); }, 60000);
 $('sugs').checked = SET.sugs; $('sugs').onchange = () => { SET.sugs = $('sugs').checked; save(); log('setting', { sugs: SET.sugs }); suggest(); };

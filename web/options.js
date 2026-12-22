@@ -24,7 +24,7 @@ function showSettings() {
     lite: SET.lite ? 'On' : !SET.saver ? 'Off' : !SAVER.on ? 'Same as phone' : lite() ? 'On, same as phone' : 'Off for now',
     routes: list([SET.hills === 'avoid' && 'fewer hills', { auto: 'lit after dark', on: 'always lit', off: 'lit or not' }[SET.night], !SET.oneway && 'no wrong way']),
     nav: list([SET.voice && 'voice', SET.buzz && 'buzz', SET.d3 && '3D', SET.float && 'floating'].concat(SET.voice || SET.buzz || SET.d3 || SET.float ? [] : ['plain'])),
-    data: d.busy ? 'Downloading…' : d.ready || d.newer ? 'Update' : d.have ? REGION.name : 'Download',
+    data: d.wifi ? 'Waiting for Wi-Fi' : d.busy ? 'Downloading…' : d.ready || d.newer ? 'Update' : d.have ? REGION.name : 'Download',
     app: u && u.latest > u.have ? 'Update' : u ? `Build ${u.have}` : '',
   };
   for (const b of document.querySelectorAll('#settings [data-opt]')) { const v = b.querySelector('em'); v.textContent = now[b.dataset.opt]; v.classList.toggle('new', now[b.dataset.opt] === 'Update'); }

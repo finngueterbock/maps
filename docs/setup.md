@@ -71,7 +71,7 @@ Android may warn that the app is from an unknown developer, or offer to scan it 
 
 **The app** updates itself from your releases. The first time there's a newer build, it asks to be allowed to install apps (Settings in the app shows this too). After that, a new build goes on when you next leave the app, never during a ride.
 
-**The map data** is checked when the app opens. A newer one downloads in the background, only the files that changed, and goes on the next time the app opens (or straight away from Settings, **Map data**, **Use it now**).
+**The map data** is checked when the app opens. A newer one downloads in the background on Wi-Fi, only the files that changed (off Wi-Fi it waits, or tap **Download now**), and goes on the next time the app opens (or straight away from Settings, **Map data**, **Use it now**).
 
 To publish a change, run the Release workflow again. If you only changed the app (the `web/` or `android/` folders), pick **reuse the latest release's** for the map data: it's much quicker, and phones don't download the map again.
 
