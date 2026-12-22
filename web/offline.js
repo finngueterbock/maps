@@ -473,15 +473,21 @@ function learntChanged() { const l = RT.learnt; l.ver++; l.costDay = l.costDark 
 let soonT = 0; function learntSoon() { clearTimeout(soonT); soonT = setTimeout(() => { if (RT && learning()) { useMarks({}); costs(false, isDark(), 0); } }, 250); }
 // a recorded track as the streets it went along, in order: from junction to junction beside it, by the way that stays closest
 function follow(track) {
-  const r = RT; testPoints(); const pts = []; for (let i = 0; i + 1 < track.length; i += 2) pts.push([track[i + 1] / 1e6, track[i] / 1e6]); if (pts.length < 20) return null;
+  const r = RT; testPoints(); const pts = []; const near10 = 10 / 111195;
+  for (let i = 0; i + 1 < track.length; i += 2) { const q = [track[i + 1] / 1e6, track[i] / 1e6]; const p = pts[pts.length - 1]; if (p) { const n = Math.min(400, Math.floor(Math.hypot(q[1] - p[1], (q[0] - p[0]) * Math.cos(q[1] * D2R)) / near10)); for (let k = 1; k < n; k++) pts.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]); } pts.push(q); }      // a point every 10 m or so, whatever it came with
+  if (pts.length < 20) return null;
   const kx = 111195 * Math.cos(pts[0][1] * D2R); const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot((pts[i][1] - pts[i - 1][1]) * 111195, (pts[i][0] - pts[i - 1][0]) * kx)); const all = cum[cum.length - 1]; if (all < 400) return null;
   // the track in cells 40 m across, to find quickly how far a point is from it
   const cell = new Map(); const ck = (x, y) => Math.floor(x / 40) * 1e6 + Math.floor(y / 40); pts.forEach(([o, a], i) => { const c = ck(o * kx, a * 111195); let l = cell.get(c); if (!l) cell.set(c, (l = [])); l.push(i); });
   const off = (o, a) => { let d = 60; const X = o * kx; const Y = a * 111195; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of cell.get(ck(X + i * 40, Y + j * 40)) || []) d = Math.min(d, Math.hypot(pts[p][0] * kx - X, pts[p][1] * 111195 - Y)); return d; };
   const memo = new Map(); const side = (e) => { const k = r.shape[e]; let v = memo.get(k); if (v === undefined) { const q = along(k, kx); v = (off(q[0][0], q[0][1]) + off(q[1][0], q[1][1]) + off(q[2][0], q[2][1])) / 3; memo.set(k, v); } return v; };
   const cost = (e) => { const d = side(e); return Math.max(r.len[r.shape[e]], 0.1) * (d > 45 ? 30 : 1 + (d / 6) ** 2) + ((r.bits[e] & 7) >= 4 ? 5 : 0); }; cost.floor = 1; const turn = [3, 3, 60];
-  // junctions close beside the track, one every 350 m or so
-  const at = []; const stops = Math.max(2, Math.round(all / 350) + 1);
+  // junctions close beside the track, one every so often. One can land just off it (the far side of a big road), which shows as
+  // too long a way: then again with them somewhere else
+  let best = null; for (const gap of [350, 520, 230, 900]) { const q = between(gap); if (q && (!best || Math.abs(q.long - 1) < Math.abs(best.long - 1))) best = q; if (best && Math.abs(best.long - 1) < 0.06) break; }
+  return best && best.p;
+  function between(gap) {
+  const at = []; const stops = Math.max(2, Math.round(all / gap) + 1);
   for (let k = 0; k < stops; k++) {
     const m = (all * k) / (stops - 1); let best = -1; let bd = 40; let i0 = cum.findIndex((c) => c >= m); if (i0 < 0) i0 = pts.length - 1;
     for (let i = i0; i >= 0 && m - cum[i] <= 80; i -= 1) for (const n of nodesNear(pts[i][1], pts[i][0], 1)) { const d = Math.hypot((lat(n) - pts[i][1]) * 111195, (lon(n) - pts[i][0]) * kx) + Math.abs(cum[i] - m) * 0.05; if (d < bd) { bd = d; best = n; } }
@@ -489,8 +495,17 @@ function follow(track) {
     if (best >= 0 && best !== at[at.length - 1]) at.push(best);
   }
   if (at.length < 2) return null; const p = []; for (let k = 0; k + 1 < at.length; k++) { const q = search(at[k], at[k + 1], cost, turn); if (!q.length) return null; p.push(...q); }
+  trimDarts(p);
   // believed only if nearly all of it is beside the track, and it's about as long
-  let near = 0; let len = 0; for (const e of p) { const l = r.len[r.shape[e]]; len += l; if (side(e) < 25) near += l; } return near / Math.max(len, 1) > 0.85 && len / all > 0.8 && len / all < 1.25 ? p : null;
+  let near = 0; let len = 0; for (const e of p) { const l = r.len[r.shape[e]]; len += l; if (side(e) < 25) near += l; } return near / Math.max(len, 1) > 0.85 && len / all > 0.8 && len / all < 1.25 ? { p, long: len / all } : null;
+  }
+}
+// out along a street and straight back, under 120 m: only to touch a junction the ride didn't go to
+function trimDarts(p) {
+  const r = RT; for (let i = 0; i + 1 < p.length; i++) {
+    let k = 0; let l = 0; while (i - k >= 0 && i + 1 + k < p.length && r.shape[p[i - k]] === r.shape[p[i + 1 + k]] && p[i - k] !== p[i + 1 + k] && l + r.len[r.shape[p[i - k]]] <= 120) { l += r.len[r.shape[p[i - k]]]; k++; }
+    if (k) { p.splice(i + 1 - k, 2 * k); i = Math.max(-1, i - k - 1); }
+  }
 }
 const lineOfPath = (p) => steps(p).line;
 // one ride: { track, mode (cycle, ebike or walk), dark, w (how much it counts), taste (false: only how fast it was), direct (only if it went somewhere) }
@@ -502,7 +517,7 @@ function learnFrom(o) {
   const L = lineOfPath(p); const S = lineOfPath(said); const kx = 111195 * Math.cos(L[0][1] * D2R); const len = (q) => q.reduce((s, e) => s + r.len[r.shape[e]], 0);
   out.said = Math.round(len(said)); if (o.direct && out.metres > out.said * 1.6) return { ...out, round: true };      // a ride round the houses isn't a choice of way
   const mine = new Set(p.map((e) => r.shape[e])); const a = samp(L, 8); const g = new Set(a.map((q) => `${Math.floor(q[0] / 22)},${Math.floor(q[1] / 22)}`));
-  const close = (k) => { const x = shapePts(k); const m = x[x.length >> 1]; const y = m[1] * 111195; const z = m[0] * KX * 1e6; const i = Math.floor(y / 22); const j = Math.floor(z / 22); let near = false; for (let u = -1; u <= 1 && !near; u++) for (let v = -1; v <= 1; v++) if (g.has(`${i + u},${j + v}`)) { near = true; break; } return near && lineD(m[1], m[0], L, kx) <= 22; };
+  const close = (k) => { const m = along(k, kx)[1]; const y = m[1] * 111195; const z = m[0] * KX * 1e6; const i = Math.floor(y / 22); const j = Math.floor(z / 22); let near = false; for (let u = -1; u <= 1 && !near; u++) for (let v = -1; v <= 1; v++) if (g.has(`${i + u},${j + v}`)) { near = true; break; } return near && lineD(m[1], m[0], L, kx) <= 22; };
   const passed = new Set(said.map((e) => r.shape[e]).filter((k) => !mine.has(k) && !close(k)));
   const w = o.w || 1; const ys = [...mine].map(midKey); const ns = [...passed].map(midKey); for (const k of ys) l.y.set(k, (l.y.get(k) || 0) + w); for (const k of ns) l.n.set(k, (l.n.get(k) || 0) + w);
   const sum = (q) => { const f = new Float64Array(FEATS.length); for (const e of q) feats(e, F16[r.t[e]], (i, v) => { f[i] += v; }); return f; }; const A = sum(p); const Z = sum(said); const T = Math.max(60, secsOf(p, false)); const was = [...l.d];
@@ -629,38 +644,52 @@ function loop(o) {
    on the phone and matched again whenever the street map changes ---------- */
 function testPoints() {
   if (RT.tp) return RT.tp;
-  const S = RT.head.shapes; const tp = new Float64Array(S * 6);
-  for (let k = 0; k < S; k++) {
-    const x = shapePts(k); const a = x[0]; const b = x[x.length - 1]; const m = x[x.length >> 1];
-    tp.set([a[1] * 0.75 + m[1] * 0.25, a[0] * 0.75 + m[0] * 0.25, m[1], m[0], b[1] * 0.75 + m[1] * 0.25, b[0] * 0.75 + m[0] * 0.25], k * 6);
-  }
+  // a quarter, half and three quarters of the way along each street, on the street itself. (Taking its middle point in the list
+  // instead gave one of its ends when it's a single straight piece, and side streets off a ride counted as ridden)
+  const S = RT.head.shapes; const tp = new Float64Array(S * 6); const kx = KX * 1e6;
+  for (let k = 0; k < S; k++) { const q = along(k, kx); for (let i = 0; i < 3; i++) { tp[k * 6 + i * 2] = q[i][1]; tp[k * 6 + i * 2 + 1] = q[i][0]; } }
   // a grid of street middles, 100 m across, to find the streets near a track quickly
   const g = new Map(); for (let k = 0; k < S; k++) { const c = cellOf(tp[k * 6 + 2], tp[k * 6 + 3], 100); let l = g.get(c); if (!l) g.set(c, (l = [])); l.push(k); }
   RT.tp = tp; RT.tg = g; return tp;
 }
 const cellOf = (la, lo, m) => Math.floor((la * 111195) / m) * 100003 + Math.floor((lo * 111195 * Math.cos((RT ? RT.head.lat0 : 0) * D2R)) / m);
-// the streets a set of tracks went along: each track is [lat, lon, lat, lon...] in millionths of a degree, a point every 10 m or so
+// the streets a set of tracks went along: each track is [lat, lon, lat, lon...] in millionths of a degree, a point every 10 m or
+// so. Most of the street has the track within 18 m and going the same way, so a side street you went past isn't one of them
 function matchTracks(tracks) {
-  const tp = testPoints(); const pg = new Map(); const near = new Set(); const R2 = 18 * 18; const kx = 111195 * Math.cos(RT.head.lat0 * D2R);
-  for (const t of tracks) for (let i = 0; i + 1 < t.length; i += 2) {
-    const la = t[i] / 1e6; const lo = t[i + 1] / 1e6; const c = cellOf(la, lo, 20); let l = pg.get(c); if (!l) pg.set(c, (l = [])); l.push(la, lo);
+  const tp = testPoints(); const pg = new Map(); const near = new Set(); const R2 = 18 * 18; const kx = 111195 * Math.cos(RT.head.lat0 * D2R); const way = (dx, dy) => (Math.atan2(dy, dx) + Math.PI) % Math.PI;
+  for (const t of tracks) { const n = t.length >> 1; for (let i = 0; i < n; i++) {
+    const la = t[2 * i] / 1e6; const lo = t[2 * i + 1] / 1e6; const a = Math.max(0, i - 1); const b = Math.min(n - 1, i + 1); const w = way(((t[2 * b + 1] - t[2 * a + 1]) / 1e6) * kx, ((t[2 * b] - t[2 * a]) / 1e6) * 111195);
+    const c = cellOf(la, lo, 20); let l = pg.get(c); if (!l) pg.set(c, (l = [])); l.push(la, lo, w);
     const big = cellOf(la, lo, 100); for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const s = RT.tg.get(big + di * 100003 + dj); if (s) for (const k of s) near.add(k); }
-  }
-  const hit = (la, lo) => {
+  } }
+  const hit = (la, lo, w) => {
     const ci = Math.floor((la * 111195) / 20); const cj = Math.floor((lo * kx) / 20);
-    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const l = pg.get((ci + di) * 100003 + cj + dj); if (!l) continue; for (let j = 0; j < l.length; j += 2) { const dy = (l[j] - la) * 111195; const dx = (l[j + 1] - lo) * kx; if (dx * dx + dy * dy < R2) return true; } }
+    for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const l = pg.get((ci + di) * 100003 + cj + dj); if (!l) continue; for (let j = 0; j < l.length; j += 3) { const dy = (l[j] - la) * 111195; const dx = (l[j + 1] - lo) * kx; if (dx * dx + dy * dy < R2) { const a = Math.abs(l[j + 2] - w); if (Math.min(a, Math.PI - a) < 0.7) return true; } } }
     return false;
   };
   const out = [];
-  for (const k of near) { let n = 0; for (let q = 0; q < 3; q++) if (hit(tp[k * 6 + q * 2], tp[k * 6 + q * 2 + 1])) n++; if (n >= 2) out.push(k); }
+  for (const k of near) {
+    const q = (i) => [tp[k * 6 + i * 2], tp[k * 6 + i * 2 + 1]]; const [a, b, c] = [q(0), q(1), q(2)]; const w = (u, v) => way((v[1] - u[1]) * kx, (v[0] - u[0]) * 111195); let n = 0;
+    if (hit(a[0], a[1], w(a, b))) n++; if (hit(b[0], b[1], w(a, c))) n++; if (n && hit(c[0], c[1], w(b, c))) n++; if (n >= 2) out.push(k);
+  }
   return out;
 }
 const STREETK = { primary: 'major', trunk: 'major', secondary: 'major', tertiary: 'minor', residential: 'minor', unclassified: 'minor', living_street: 'minor', busway: 'minor', service: 'service' };
 function streetsGeo(ks) { return { type: 'FeatureCollection', features: ks.map((k) => ({ type: 'Feature', properties: { k: STREETK[RT.head.cls[RT.cls[k]]] || 'path' }, geometry: { type: 'LineString', coordinates: shapePts(k) } })) }; }
-function beenSet(tracks) { const ks = matchTracks(tracks); RT.been.fill(0); for (const k of ks) RT.been[k] = 1; return ks.length; }
+// Two things are kept: the streets that count as been down (for new streets: the pavement and the bike track beside a road you
+// rode aren't new), and the ones to draw, which are only those on the way itself. Working out the way takes a moment for each
+// ride, so the page keeps the answers; a ride it has none for yet is drawn from the plain matching above.
+const keysOf = (ks) => [...ks].map((k) => midKey(k).toString(36)).join(',');
+function beenSet(o) {
+  const r = RT; const ks = matchTracks(o.tracks); r.been.fill(0); for (const k of ks) r.been[k] = 1; r.drawn = new Uint8Array(r.head.shapes);
+  if (o.ways) { const K = new Set(o.ways.split(',').map((x) => parseInt(x, 36))); for (let k = 0; k < r.head.shapes; k++) if (K.has(midKey(k))) r.drawn[k] = r.been[k] = 1; }
+  if (o.rough && o.rough.length) for (const k of matchTracks(o.rough)) r.drawn[k] = 1; return ks.length;
+}
+// the streets on a ride's own way, in order; or if that can't be told (too short, or off the map's paths), the ones beside it
+const wayOf = (track) => { const p = follow(track); return new Set(p ? p.map((e) => RT.shape[e]) : matchTracks([track])); };
 // a new recording: what was new on it (for the screen after a ride), then it counts as been
 function visit(track) {
-  const ks = matchTracks([track]).filter((k) => !RT.been[k] && RT.len[k] > 0); for (const k of ks) RT.been[k] = 1;
+  const on = wayOf(track); const ks = [...on].filter((k) => !RT.been[k] && RT.len[k] > 0); for (const k of matchTracks([track])) RT.been[k] = 1; if (!RT.drawn) RT.drawn = new Uint8Array(RT.head.shapes); for (const k of on) RT.been[k] = RT.drawn[k] = 1;
   // how much of the ride was new: the stretches of the track near a street it newly went along (never more than the ride itself)
   const tp = RT.tp; const g = new Map(); const kx = 111195 * Math.cos(RT.head.lat0 * D2R); const side = new Set(['footway', 'pedestrian', 'path', 'steps']);
   for (const k of ks) { if (!RT.head.names[RT.name[k]] && side.has(RT.head.cls[RT.cls[k]])) continue; for (let q = 0; q < 3; q++) { const c = cellOf(tp[k * 6 + q * 2], tp[k * 6 + q * 2 + 1], 25); let l = g.get(c); if (!l) g.set(c, (l = [])); l.push(k, q); } }
@@ -675,9 +704,9 @@ function visit(track) {
     const d = Math.hypot((la - track[i - 2] / 1e6) * 111195, (lo - track[i - 1] / 1e6) * kx); if (d > 200) continue; metres += d;
     const n = RT.head.names[RT.name[k]]; if (n) names.set(n, (names.get(n) || 0) + d);
   }
-  return { metres: Math.round(metres), names: [...names].filter((x) => x[1] > 60).sort((x, y) => y[1] - x[1]).map((x) => x[0]), lines: ks.map(shapePts) };
+  return { metres: Math.round(metres), names: [...names].filter((x) => x[1] > 60).sort((x, y) => y[1] - x[1]).map((x) => x[0]), lines: ks.map(shapePts), way: keysOf(on) };
 }
-function streets() { const ks = []; for (let k = 0; k < RT.head.shapes; k++) if (RT.been[k]) ks.push(k); return streetsGeo(ks); }
+function streets() { const ks = []; const on = RT.drawn || RT.been; for (let k = 0; k < RT.head.shapes; k++) if (on[k]) ks.push(k); return streetsGeo(ks); }
 
 /* ---------- talking to the page ---------- */
 onmessage = async (m) => {
@@ -697,6 +726,7 @@ onmessage = async (m) => {
     else if (op === 'near') out = nearName(args[0], args[1]);
     else if (op === 'been') out = RT ? { streets: beenSet(args) } : { error: 'no route pack' };
     else if (op === 'visit') out = RT ? visit(args) : null;
+    else if (op === 'way') out = RT ? keysOf(wayOf(args)) : null;
     else if (op === 'streets') out = RT ? streets() : null;
     else if (op === 'find') out = find(args.q, args.near, args.n);
     else if (op === 'has') out = { route: !!RT, places: !!PL };

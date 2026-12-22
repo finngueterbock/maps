@@ -34,7 +34,7 @@ const LOCAL = {
   '/api/loop': (q, b) => offLoop(withMarks(b)),
   '/api/near': async (q) => { const [la, lo] = ll(q, 'll'); return (await offNear(la, lo)) || { name: '' }; },
   '/api/rides': () => rideList(true),
-  '/api/new': (q, b) => offVisit(b.pts),
+  '/api/new': (q, b) => offVisit(b.pts, b.id),
 };
 
 /* ---------- settings ---------- */
@@ -1269,7 +1269,7 @@ function finished(id, r, nav) {
     learnRide(String(id || ''), nav && nav.footAt ? pts.filter((p) => p.t < nav.footAt) : pts, r.meta, nav && nav.first).then((o) => { if (!$('done').hidden && doneCtx && doneCtx.id === id) learnCard(o); }).catch((e) => log('learn failed', { e: String(e) }));
     keepRide(id, pts, r && r.meta);
     if (m > 300) rideList(true).then((list) => { const t = tripRank(list, list.find((x) => x.id === String(id))); if (t && !$('done').hidden) { $('done-match').textContent += ` ${t}.`; doneCtx.rank = t; } }).catch(() => {});
-    api('/api/new', { pts: pts.map((p) => [p.la, p.lo]) }).then((r) => {
+    api('/api/new', { id: String(id), pts: pts.map((p) => [p.la, p.lo]) }).then((r) => {
       if (!r || !r.metres || $('done').hidden) return; doneCtx.fresh = r.metres;
       $('new-m').textContent = `${fmtKm(r.metres)} of new streets`; $('new-names').textContent = r.names.length ? r.names.slice(0, 6).join(', ') + (r.names.length > 6 ? ` and ${r.names.length - 6} more` : '') : 'Paths with no name';
       $('done-new').hidden = false; N.buzz('20,60,20');
@@ -1617,14 +1617,23 @@ async function offBeen() {
   if (OFF.beenAt) return true;
   if (!(await offLoad('route'))) return false;
   if (!OFF.beenBusy) OFF.beenBusy = (async () => {
-    const list = await rideList(); const r = await offCall('been', list.map((x) => trackOf(x.line)));
+    const list = await rideList(); const r = await offCall('been', { tracks: list.map((x) => trackOf(x.line)), ways: [...WAYS.on].join(','), rough: list.filter((x) => !WAYS.did[x.id]).map((x) => trackOf(x.line)) }); waysPast();
     OFF.beenAt = Date.now(); log('your streets', { rides: list.length, streets: r.out && r.out.streets, ms: r.ms }); return true;
   })().finally(() => { OFF.beenBusy = null; });
   return OFF.beenBusy;
 }
-async function offVisit(pts) {
+async function offVisit(pts, id) {
   if (!(await offBeen())) return null;
-  const line = slimLine(pts.map(([la, lo]) => [lo, la])); const r = await offCall('visit', trackOf(line)); OFF.beenAt = Date.now(); return r.out;
+  const line = slimLine(pts.map(([la, lo]) => [lo, la])); const r = await offCall('visit', trackOf(line)); OFF.beenAt = Date.now(); if (id && r.out && r.out.way !== undefined) wayKeep(id, r.out.way); return r.out;
+}
+// the streets on the way of each ride, worked out once and kept, so your streets are the ones you went along and nothing beside them
+const WAYKEY = 'maps.ways';
+const WAYS = (() => { let k = {}; try { k = JSON.parse(localStorage.getItem(WAYKEY) || '{}'); } catch { /* */ } return { did: k.did || {}, on: new Set((k.on || '').split(',').filter(Boolean)) }; })();
+function wayKeep(id, keys) { WAYS.did[id] = 1; for (const k of (keys || '').split(',')) if (k) WAYS.on.add(k); clearTimeout(WAYS.t); WAYS.t = setTimeout(() => { try { localStorage.setItem(WAYKEY, JSON.stringify({ did: WAYS.did, on: [...WAYS.on].join(',') })); } catch (e) { log('ways not kept', { e: String(e) }); } }, 400); }
+async function waysPast() {
+  if (WAYS.busy) return; WAYS.busy = true; let n = 0;
+  try { for (const x of await rideList()) { if (WAYS.did[x.id] || !x.line.some(inside)) continue; if (S.nav) break; const r = await offCall('way', trackOf(x.line)); if (typeof r.out !== 'string') break; wayKeep(x.id, r.out); n++; await new Promise((ok) => setTimeout(ok, 60)); } } finally { WAYS.busy = false; }
+  if (n) { log('ways', { rides: n, streets: WAYS.on.size }); OFF.beenAt = 0; loadStreets(); }     // draw them again, now it knows
 }
 // free the worker's memory after ten minutes of not being used (it reloads in a second or two)
 setInterval(() => { if (OFF.w && Date.now() - (OFF.used || Date.now()) > 600000 && !Object.values(OFF.loading).some(Boolean)) { OFF.w.then((w) => w.terminate()).catch(() => {}); OFF.w = null; OFF.loaded = {}; OFF.beenAt = 0; log('worker', { freed: true }); } }, 120000);

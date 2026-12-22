@@ -50,7 +50,16 @@ const plan = (await call('plan', { a, b, mode: 'cycle' })).out.options[0];
 const track = new Int32Array(plan.line.flatMap(([lo, la]) => [Math.round(la * 1e6), Math.round(lo * 1e6)]));
 r = await call('visit', track); check(r.out.metres > 0, `a ride along it: ${(r.out.metres / 1000).toFixed(1)} km of new streets, ${r.ms} ms`);
 r = await call('streets'); check(r.out.features.length > 0, `your streets: ${r.out.features.length} lines`);
-r = await call('been', [track]); check(r.out.streets > 0, `matched again from the tracks: ${r.out.streets} streets, ${r.ms} ms`);
+r = await call('been', { tracks: [track], ways: '', rough: [track] }); check(r.out.streets > 0, `matched again from the tracks: ${r.out.streets} streets, ${r.ms} ms`);
+// your streets are the ones you went along: nothing sticking out sideways, and no gaps. With the way worked out, and before it is
+{
+  const kx = 111195 * Math.cos((a[0] * Math.PI) / 180); const seg = (p, q, u) => { const ax = (q[0] - p[0]) * kx; const ay = (q[1] - p[1]) * 111195; const bx = (u[0] - p[0]) * kx; const by = (u[1] - p[1]) * 111195; const L = ax * ax + ay * ay; const t = L ? Math.max(0, Math.min(1, (bx * ax + by * ay) / L)) : 0; return Math.hypot(bx - ax * t, by - ay * t); };
+  const off = (u, l) => { let d = Infinity; for (let i = 1; i < l.length; i++) d = Math.min(d, seg(l[i - 1], l[i], u)); return d; }; const fine = []; for (let i = 0; i + 1 < track.length; i += 2) fine.push([track[i + 1] / 1e6, track[i] / 1e6]);
+  const way = (await call('way', track)).out; for (const [what, args] of [['the way itself', { tracks: [track], ways: way }], ['matched roughly', { tracks: [track], ways: '', rough: [track] }]]) {
+    await call('been', args); const ls = (await call('streets')).out.features.map((f) => f.geometry.coordinates); const out = Math.max(...ls.flatMap((l) => l.map((u) => off(u, plan.line)))); const gaps = fine.filter((u) => !ls.some((l) => off(u, l) < 20)).length / fine.length;
+    check(out < (what === 'the way itself' ? 20 : 60) && gaps < 0.06, `your streets, ${what}: ${ls.length} drawn, none further out than ${Math.round(out)} m, ${Math.round(100 * gaps)}% of the ride missing`);
+  }
+}
 // quieter: never more on busy roads than the usual way
 r = await call('plan', { a, b, mode: 'cycle' }); const usual = r.out.options[0]; r = await call('plan', { a, b, mode: 'cycle', goal: 'quiet', mins: 10 });
 const qt = r.out.options && r.out.options.find((x) => x.name.startsWith('Quietest')); check(qt && (qt.metres * qt.busy) <= usual.metres * usual.busy + 100 * 50, `quieter: ${qt && `${qt.busy}% busy, ${Math.round(qt.secs / 60)} min`}, usually ${usual.busy}%, ${Math.round(usual.secs / 60)} min (${r.ms} ms)`);

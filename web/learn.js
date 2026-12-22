@@ -6,7 +6,8 @@
    - a walk: how fast you walk
    You can call off the last lesson ("Just this once"), see what it's learned, turn it off or start again (Settings). */
 const LKEY = 'maps.learn';
-const LEARN = (() => { const l = { on: true, did: {}, n: 0, all: null, speed: { cycle: [], ebike: [], walk: [] }, last: null }; try { return Object.assign(l, JSON.parse(localStorage.getItem(LKEY) || '{}')); } catch { return l; } })();
+const LVER = 2;     // how streets are remembered. Another number: what was learned is worked out again from the rides
+const LEARN = (() => { const l = { v: LVER, on: true, did: {}, n: 0, all: null, speed: { cycle: [], ebike: [], walk: [] }, last: null }; try { const k = JSON.parse(localStorage.getItem(LKEY) || '{}'); return Object.assign(l, k.v === LVER ? k : { on: k.on !== false }); } catch { return l; } })();
 const learnSave = () => { try { localStorage.setItem(LKEY, JSON.stringify(LEARN)); } catch (e) { log('learning not kept', { e: String(e) }); } };
 // how fast you go against the plan: the middle of the last twenty, pulled towards the plan's until there are a few
 function speedOf(mode) { const a = [...(LEARN.speed[mode] || [])].sort((x, y) => x - y); if (!a.length) return 1; const m = a[a.length >> 1]; return Math.max(0.7, Math.min(1.5, (a.length * m + 3) / (a.length + 3))); }

@@ -344,6 +344,8 @@ with sync_playwright() as p:
     a.E("$('done-skip').click()"); a.w(800)
     rides = a.E("rideList(true).then(l => l.length)"); check('the ride is kept on the phone', rides >= 1, rides)
     a.w(2000); s = a.E("SRC.streets.features ? SRC.streets.features.length : 0"); check('your streets drawn from it', s > 0, s)
+    # and they're the ones the ride went along: no side streets sticking out of it
+    a.E("waysPast()"); a.w(1500); far_ = a.E("""(async () => { const l = (await rideList())[0].line; const c = cumul(l); let d = 0; for (const f of SRC.streets.features) for (const q of f.geometry.coordinates) d = Math.max(d, project(l, c, q, 1, l.length).d); return Math.round(d); })()"""); check('and nothing sticks out sideways', far_ < 60, f'{far_} m at most'); check('kept, so it needn\'t be worked out again', a.E("Object.keys(WAYS.did).length") >= 1 and a.E("WAYS.on.size") > 0, a.E("WAYS.on.size"))
     # round trip from the dock
     a.E("dockOpen(true)"); a.w(800); a.shot('dock')
     a.E("document.querySelector('#loop-mins button[data-m=\"30\"]').click()"); a.g.wait_for_function("S.res && S.res.loop", timeout=60000); a.w(1200)
