@@ -115,6 +115,9 @@ CLOCK = """(() => { const real = Date.now.bind(Date); let ahead = 0; Date.now = 
       // you're m metres along the route and `off` to the right of it, `secs` after the last time
       window.put = (m, off = 0, secs = 1, spd = 5) => { const { o, c } = S.nav || { o: S.res.options[S.sel], c: cumul(S.res.options[S.sel].line) }; const [x, y] = posAt(o.line, c, m); const b = ((bearingOf([x, y], posAt(o.line, c, m + 20)) + 90) * Math.PI) / 180;
         ahead += secs * 1000; fromPhone('loc', { la: y + (off * Math.cos(b)) / 111320, lo: x + (off * Math.sin(b)) / (111320 * Math.cos((y * Math.PI) / 180)), acc: 5, spd, t: Date.now() }); };
+      // which side of the route (1 right, -1 left) leads away from it at m, all the way out to `far` metres: a road may double back
+      window.awaySide = (m, far) => { const { o, c } = S.nav; const [x, y] = posAt(o.line, c, m); const b = ((bearingOf([x, y], posAt(o.line, c, m + 20)) + 90) * Math.PI) / 180; const d = (k, off) => project(o.line, c, [x + (k * off * Math.sin(b)) / (111320 * Math.cos((y * Math.PI) / 180)), y + (k * off * Math.cos(b)) / 111320], 1, o.line.length).d;
+        const least = (k) => { let q = 1e9; for (let off = 45; off <= far; off += 9) q = Math.min(q, d(k, off)); return q; }; return least(1) >= least(-1) ? 1 : -1; };
       window.ride = (to, pace = 1) => { const n = S.nav; const v = n.o.metres / n.o.secs / pace; for (let m = n.m; m < to; m += v * 2) put(m, 0, 2, v); }; })()"""
 
 
@@ -132,7 +135,7 @@ def guiding(p):
     a.E("S.nav.o.steps = [{ m: S.nav.m + 60, kind: 'continue', mod: '', a: 0, onto: 'Somewhere Else', text: 'Carry on onto Somewhere Else' }, ...S.nav.o.steps.filter((s) => s.m > S.nav.m + 200)]; put(S.nav.m + 8)")
     shown = a.E("$('turn-name').textContent"); a.E("ride(S.nav.m + 100)"); check('a new name on the same road: on screen, not spoken', shown == 'Somewhere Else' and not a.E("spoken.some((t) => /carry on/i.test(t))"), shown)
     # off the route with the screen off
-    a.E("fromPhone('away', { on: true })"); a.w(1000); a.E("window.was = { o: S.nav.o, act: S.nav.act, at: map.getCenter().toArray().join(), m: S.nav.m }; for (let i = 1; i <= 14; i++) put(was.m, i * 12, 1)")
+    a.E("fromPhone('away', { on: true })"); a.w(1000); a.E("window.was = { o: S.nav.o, act: S.nav.act, at: map.getCenter().toArray().join(), m: S.nav.m }; { const k = awaySide(was.m, 168); for (let i = 1; i <= 14; i++) put(was.m, k * i * 12, 1); }")
     a.g.wait_for_function("S.nav.o !== was.o", timeout=30000); a.w(300)
     check('off the route with the screen off: one new route, said once', a.E("S.nav.reroutes") == 1 and a.E("spoken.filter((t) => t === 'Rerouting').length") == 1, a.E("spoken.slice(-2)"))
     check('the map is left alone meanwhile', a.E("map.getCenter().toArray().join() === was.at")); check('and the pace so far is kept', a.E("S.nav.act >= was.act"))
@@ -144,7 +147,7 @@ def guiding(p):
 
 def walks_and_marks(p):
     """an e-bike there with the end on foot, bad roads and junctions kept away from, and slow zones"""
-    a = Page(p); _, h, to = two_places(a); a.loc(h['lat'], h['lon'])
+    a = Page(p); _, h, to = two_places(a); a.loc(h['lat'], h['lon']); a.E('LEARN.on = false')      # or the rides made here would change the routes under it
     a.E("S.to = %s; SET.mode = 'ebike'; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.w(500)
     check('e-bike: a time to be there can be set', a.vis('by') and a.E("$('by-t').value") == '')
     ride_ = a.E("S.res.options[0].secs"); walk_ = a.E("offPlan({ ...S.plan.body, mode: 'walk', bike: undefined, one: true }).then((r) => r.options[0].secs)")
@@ -158,7 +161,7 @@ def walks_and_marks(p):
     a.E("byAt = Date.now(); navMore(true)"); a.w(400); check('Walk now, in place of Fastest and Best', a.vis('nm-walk') and not a.vis('nm-fast')); a.shot('walk-pane'); a.E("navMore(false); byAt = Date.now() + 9e9")
     a.E(f"ride({m} - 100)"); check('still riding just before the spot', a.E("!S.nav.onfoot")); a.E(f"ride({m} + 30)"); a.w(200)
     check('told to leave the bike, once', a.E("S.nav.onfoot && spoken.filter((t) => /^Leave the bike here/.test(t)).length === 1"), a.E("spoken.filter((t) => /bike/.test(t))"))
-    a.E("window.was = S.nav.o; for (let i = 1; i <= 16; i++) put(S.nav.m, i * 9, 2, 1.4)"); a.g.wait_for_function("S.nav.o !== was", timeout=30000); check('off the route on foot: a walking route', a.E("!S.nav.o.change && S.nav.o.name.startsWith('Best walk')"), a.E("S.nav.o.name"))
+    a.E("window.was = S.nav.o; { const m = S.nav.m; const k = awaySide(m, 144); for (let i = 1; i <= 16; i++) put(m, k * i * 9, 2, 1.4); }"); a.g.wait_for_function("S.nav.o !== was", timeout=30000); check('off the route on foot: a walking route', a.E("!S.nav.o.change && S.nav.o.name.startsWith('Best walk')"), a.E("S.nav.o.name"))
     a.E("$('nav-end').click()"); a.w(1200); a.E("$('done-skip').click()"); a.w(400); check('the time is forgotten after the trip', a.E("S.by") is None)
     # running late: the spot moves on
     a.loc(h['lat'], h['lon']); a.w(300)

@@ -82,7 +82,10 @@ r = await call('plan', { a, b, mode: 'cycle', goal: 'new', mins: 10 }); check(r.
 // learning: someone who always goes the shortest way. It comes round to it, the fastest and shortest stay put, and it can be undone
 {
   const at = (l) => new Int32Array(l.flatMap(([x, y], i) => { const [x0, y0] = i ? l[i - 1] : [x, y]; const n = i ? Math.max(1, Math.ceil(Math.hypot((y - y0) * 111195, (x - x0) * 75000) / 10)) : 1; return Array.from({ length: n }, (_, k) => [Math.round((y0 + ((y - y0) * (k + 1)) / n) * 1e6), Math.round((x0 + ((x - x0) * (k + 1)) / n) * 1e6)]).flat(); }));
-  const ask = async () => (await call('plan', { a, b, mode: 'cycle', light: 'light' })).out.options; const find = (os, w) => os.find((x) => x.name.toLowerCase().includes(w)); const pts = (l) => new Set(l.map(String)); const share = (x, s) => x.line.filter((q) => s.has(String(q))).length / x.line.length;
+  const ask = async () => (await call('plan', { a: from, b: to_, mode: 'cycle', light: 'light' })).out.options; const find = (os, w) => os.find((x) => x.name.toLowerCase().includes(w)); const pts = (l) => new Set(l.map(String)); const share = (x, s) => x.line.filter((q) => s.has(String(q))).length / x.line.length;
+  // a trip long enough to say something: the two places searched for may be next door
+  let [from, to_] = [a, b]; const apart = (p, q) => Math.hypot((p[0] - q[0]) * 111195, (p[1] - q[1]) * 75000);
+  if (apart(a, b) < 2500) for (const q of ['kirche', 'church', 'schule', 'school', 'bahnhof', 'station', 'hotel', 'park']) for (const x of (await call('find', { q, near: a, n: 8 })).out) if (apart(a, [x.lat, x.lon]) > apart(a, to_) && apart(a, [x.lat, x.lon]) < 8000 && (await call('plan', { a, b: [x.lat, x.lon], mode: 'cycle', one: true })).out.options) to_ = [x.lat, x.lon];
   await call('learnt', {}); const was = await ask(); const mine = find(was, 'shortest'); const S = pts(mine.line); let last = null; let ms = 0; let seen = [];
   for (let k = 0; k < 6; k++) { last = await call('learn', { track: at(mine.line), mode: 'cycle', dark: false, w: 1 }); ms = Math.max(ms, last.ms); seen.push(share((await ask())[0], S)); }
   check(!last.out.error && seen[5] > Math.min(0.85, share(was[0], S) + 0.1), `learning: best for you was ${Math.round(100 * share(was[0], S))}% your way, after six rides ${seen.map((x) => Math.round(100 * x)).join(', ')}% (${ms} ms a ride)`);
