@@ -79,6 +79,18 @@ r = await call('plan', { a, b, mode: 'cycle', goal: 'new', mins: 10 }); check(r.
     check(near.change && (near.change.bay ? Math.min(...[...line, at].map((q) => m(q, near.change.ll))) < 130 : Math.min(...line.map((q) => m(q, near.change.ll))) > 400), `bays all along: at ${near.change && near.change.bay ? 'one of them' : 'a street well away from them'}`);
   }
 }
+// learning: someone who always goes the shortest way. It comes round to it, the fastest and shortest stay put, and it can be undone
+{
+  const at = (l) => new Int32Array(l.flatMap(([x, y], i) => { const [x0, y0] = i ? l[i - 1] : [x, y]; const n = i ? Math.max(1, Math.ceil(Math.hypot((y - y0) * 111195, (x - x0) * 75000) / 10)) : 1; return Array.from({ length: n }, (_, k) => [Math.round((y0 + ((y - y0) * (k + 1)) / n) * 1e6), Math.round((x0 + ((x - x0) * (k + 1)) / n) * 1e6)]).flat(); }));
+  const ask = async () => (await call('plan', { a, b, mode: 'cycle', light: 'light' })).out.options; const find = (os, w) => os.find((x) => x.name.toLowerCase().includes(w)); const pts = (l) => new Set(l.map(String)); const share = (x, s) => x.line.filter((q) => s.has(String(q))).length / x.line.length;
+  await call('learnt', {}); const was = await ask(); const mine = find(was, 'shortest'); const S = pts(mine.line); let last = null; let ms = 0; let seen = [];
+  for (let k = 0; k < 6; k++) { last = await call('learn', { track: at(mine.line), mode: 'cycle', dark: false, w: 1 }); ms = Math.max(ms, last.ms); seen.push(share((await ask())[0], S)); }
+  check(!last.out.error && seen[5] > Math.min(0.85, share(was[0], S) + 0.1), `learning: best for you was ${Math.round(100 * share(was[0], S))}% your way, after six rides ${seen.map((x) => Math.round(100 * x)).join(', ')}% (${ms} ms a ride)`);
+  const now = await ask(); check(Math.abs(find(now, 'fastest').secs - find(was, 'fastest').secs) <= 46 && Math.abs(find(now, 'shortest').metres - mine.metres) <= 61, 'and the fastest and shortest are as they were');
+  const keep = (await call('unlearn', { ys: [], ns: [], d: [], w: 0 })).out; await call('learnt', {}); await call('learnt', keep); check(JSON.stringify((await ask()).map((x) => x.metres)) === JSON.stringify(now.map((x) => x.metres)), `kept and put back: the same routes, ${JSON.stringify(keep).length} letters`);
+  await call('learnt', {}); const one = await call('learn', { track: at(mine.line), mode: 'cycle', dark: false, w: 1 }); await call('unlearn', one.out.undo); check(JSON.stringify((await ask()).map((x) => x.metres)) === JSON.stringify(was.map((x) => x.metres)), 'one ride called off: as if it never was');
+  await call('speed', { cycle: 1.25, walk: 1, ebike: 1 }); const slow = (await ask())[0]; check(Math.abs(slow.secs / was[0].secs - 1.25) < 0.01 && slow.metres === was[0].metres, 'a slower rider: longer times, the same way'); const f = (await call('learn', { track: at(mine.line), mode: 'cycle', taste: false })).out; check(f.secs > 0 && !f.all, 'a ride for speed only teaches no taste'); await call('learnt', {});
+}
 // marks: every piece of a marked road is found again (however it bends), it costs more to use, and nothing's left behind after
 {
   const L = plan.line; const spots = [0.2, 0.4, 0.5, 0.6, 0.8].map((f) => L[Math.floor(f * (L.length - 1))]); let found = 0; let lost = 0;

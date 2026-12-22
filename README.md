@@ -18,6 +18,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 ## Features
 
 - Bike, e-bike and walking routes, with stops
+- Learns how you like to go, from your rides. Works it out on the phone, shows you what it's learned, and nothing leaves the phone
 - Turn-by-turn navigation with voice and rerouting
 - Round trips from 30 to 90 minutes
 - Suggests the trip you're likely to make, from the time, where you are and your past rides (can be turned off)

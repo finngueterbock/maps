@@ -901,6 +901,7 @@ $('nope-x').onclick = closeNope;
 $('nope-send').onclick = () => {
   const note = $('nope-note').value.trim(); closeNope(); if (!S.res || !S.plan) return;
   N.send('pick', S.plan.id, JSON.stringify({ plan: S.plan.id, picked: -1, why: [...nopeWhy], note, options: S.res.options.map(slim) }));
+  if (SET.mode !== 'walk' && nopeWhy.size) learnRating(null, null, { kind: 'nav', mode: SET.mode }, null, [...nopeWhy]).catch(() => {});
   log('none of these', { why: [...nopeWhy], note: note.length }); toast('Noted on the phone. Share the log in Settings to pass it on');
 };
 
@@ -1233,7 +1234,7 @@ function checkRide() {
 }
 
 /* ---------- after: how it went ---------- */
-let verdict = null; const reasons = new Set(); let doneCtx = null;
+let verdict = null; const reasons = new Set(); let doneCtx = null; let doneRide = null;
 function finished(id, r, nav) {
   let pts = []; try { pts = JSON.parse(N.ride(String(id || ''))).filter((p) => Number.isFinite(p.la) && (p.acc || 0) < 40); } catch { /* */ }
   let m = 0; const moving = movingSecs(pts); let top = 0;
@@ -1263,7 +1264,9 @@ function finished(id, r, nav) {
   log('finished', doneCtx);
   $('done-new').hidden = true; setSrc('fresh', empty);
   if (S.lastMode === 'ebike') noticeSlow(nav && nav.footAt ? pts.filter((p) => p.t < nav.footAt) : pts).catch((e) => log('slow zones failed', { e: String(e) }));
+  $('done-learn').hidden = true; doneRide = { first: nav && nav.first, meta: r.meta || {} };
   if (pts.length > 5) {
+    learnRide(String(id || ''), nav && nav.footAt ? pts.filter((p) => p.t < nav.footAt) : pts, r.meta, nav && nav.first).then((o) => { if (!$('done').hidden && doneCtx && doneCtx.id === id) learnCard(o); }).catch((e) => log('learn failed', { e: String(e) }));
     keepRide(id, pts, r && r.meta);
     if (m > 300) rideList(true).then((list) => { const t = tripRank(list, list.find((x) => x.id === String(id))); if (t && !$('done').hidden) { $('done-match').textContent += ` ${t}.`; doneCtx.rank = t; } }).catch(() => {});
     api('/api/new', { pts: pts.map((p) => [p.la, p.lo]) }).then((r) => {
@@ -1280,6 +1283,7 @@ function closeDone() { closeMark(); setSrc('markpick', empty); $('done').hidden 
 $('done-send').onclick = () => {
   if (!doneCtx) { closeDone(); return; }
   N.send('feedback', `${doneCtx.id || Date.now()}-after`, JSON.stringify({ ...doneCtx, verdict, reasons: [...reasons], note: $('note').value.trim() }));
+  if (doneRide && doneRide.first) learnRating(doneCtx, doneRide.first, doneRide.meta, verdict, [...reasons]).catch(() => {});
   log('feedback', { verdict, reasons: [...reasons], note: $('note').value.trim().length }); toast('Saved'); closeDone();
 };
 $('done-skip').onclick = () => { if (!doneCtx) { closeDone(); return; } N.send('feedback', `${doneCtx.id || Date.now()}-after`, JSON.stringify({ ...doneCtx, verdict: null })); closeDone(); };
@@ -1581,13 +1585,13 @@ function offLoad(k) {
 }
 async function offPlan(body) {
   if (!(await offLoad('route'))) throw new Error('no route data');
-  await offBeen(); const r = await offCall('plan', body); log('plan', { ms: r.ms, error: r.out.error, options: r.out.options && r.out.options.length }); return r.out;
+  await offBeen(); await learnReady(); const r = await offCall('plan', body); log('plan', { ms: r.ms, error: r.out.error, options: r.out.options && r.out.options.length }); return r.out;
 }
 // the road and junction at a spot, for marking (marks.js)
 async function streetHere(la, lo) { if (!(await offLoad('route'))) return null; return (await offCall('street', [la, lo])).out; }
 async function offLoop(body) {
   if (!(await offLoad('route'))) throw new Error('no route data');
-  await offBeen(); const r = await offCall('loop', body); log('round trip', { ms: r.ms, error: r.out.error, options: r.out.options && r.out.options.length }); return r.out;
+  await offBeen(); await learnReady(); const r = await offCall('loop', body); log('round trip', { ms: r.ms, error: r.out.error, options: r.out.options && r.out.options.length }); return r.out;
 }
 async function offFind(q, near) {
   if (!(await offLoad('places'))) return null;

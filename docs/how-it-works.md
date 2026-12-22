@@ -77,4 +77,4 @@ At build time, the app is given where to find its releases (`MAPS_REPO`, or `MAP
 
 ## What stays on the phone
 
-Everything you do: saved places, settings, rides, the log and feedback. The app only ever downloads, from your repo's releases on GitHub, and has no analytics or accounts. The one thing that leaves the phone is what you share yourself (a GPX file or the debug log) with the app you pick.
+Everything you do: saved places, settings, rides, what it learns from them, the log and feedback. The app only ever downloads, from your repo's releases on GitHub, and has no analytics or accounts. The one thing that leaves the phone is what you share yourself (a GPX file or the debug log) with the app you pick.

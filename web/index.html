@@ -41,7 +41,7 @@
 <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4H4ZM16 9.5l5 5M21 9.5l-5 5"/></symbol>
 <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3ZM4.2 7.6 12 12l7.8-4.4M12 12v9"/></symbol>
 <symbol id="i-lite" viewBox="0 0 24 24"><rect x="3" y="7" width="16" height="10" rx="2.5"/><path d="M22 10.5v3M11.5 8.8 8.5 12.3h4l-3 3.2"/></symbol>
-<symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.2" r="1.7"/><path d="M8 11.5l3-2.8 3 .6 1.6 2.6 2.4 1M12.2 9l-1 5 2.8 2.6 1 4.4M11.2 14l-1.6 3.4L7 20.5"/></symbol><symbol id="i-other" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="3"/></symbol></svg>
+<symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.2" r="1.7"/><path d="M8 11.5l3-2.8 3 .6 1.6 2.6 2.4 1M12.2 9l-1 5 2.8 2.6 1 4.4M11.2 14l-1.6 3.4L7 20.5"/></symbol><symbol id="i-learn" viewBox="0 0 24 24"><path d="M5 19c0-4 4-4 4-8a3 3 0 0 0-6 0M9 11c0-4 6-6 8-2s-4 6-2 10h4"/><circle cx="19.5" cy="5" r="1.6"/></symbol><symbol id="i-other" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12h.01M12 12h.01M16 12h.01" stroke-width="3"/></symbol></svg>
 <div id="rec" class="glass pill" hidden><i class="dot-live"></i><span id="rec-text">REC</span><button type="button" id="rec-stop">Stop</button></div>
 <button type="button" id="update" class="pill go" hidden>New version of maps · tap to install</button>
 
@@ -94,7 +94,7 @@
   </div>
 </section>
 <div id="goals" class="glass style-menu" role="menu" hidden>
-  <button type="button" role="menuitemradio" data-goal="usual"><b>Usual</b><span>Quiet streets and bike lanes, lit after dark</span></button>
+  <button type="button" role="menuitemradio" data-goal="usual"><b>Usual</b><span>Quiet streets and bike lanes, and what it learns you like</span></button>
   <button type="button" role="menuitemradio" data-goal="quiet"><b>Quieter</b><span>Keeps off busy roads, even if it takes longer</span></button>
   <button type="button" role="menuitemradio" data-goal="new"><b>New streets</b><span>Ones you haven't been down yet</span></button>
   <button type="button" role="menuitemradio" data-goal="parks"><b>Green &amp; scenic</b><span>Parks, trees and quiet streets</span></button>
@@ -145,6 +145,7 @@
   <div class="stats" id="done-stats"></div>
   <p class="lede" id="done-match"></p>
   <div id="done-slow" class="new-box slow" hidden><b></b><span></span><div class="row"><button type="button" id="slow-yes" class="pill go small">Yes, remember it</button><button type="button" id="slow-no" class="pill ghost small">No</button></div></div>
+  <div id="done-learn" class="learned" hidden><svg class="ic"><use href="#i-learn"/></svg><span></span><button type="button" id="learn-undo" class="pill ghost small">Just this once</button></div>
   <p class="tip" id="done-tip">Bad road or junction? Tap it on the map</p>
   <div id="done-new" class="new-box" hidden><b id="new-m"></b><span id="new-names"></span></div>
   <div id="ask-route">
@@ -187,6 +188,7 @@
     </div>
     <div class="set-card">
       <button type="button" class="set" data-opt="routes"><svg class="ic"><use href="#i-street"/></svg><span>Route options</span><em></em></button>
+      <button type="button" class="set" data-opt="learn"><svg class="ic"><use href="#i-learn"/></svg><span>Learns from your rides</span><em></em></button>
       <button type="button" class="set" data-opt="nav"><svg class="ic"><use href="#i-locate"/></svg><span>While riding</span><em></em></button>
       <label class="set"><svg class="ic"><use href="#i-clock"/></svg><span>Suggest trips<small>Home, work and trips you often make</small></span><input type="checkbox" id="sugs"></label>
     </div>
@@ -218,6 +220,13 @@
     <label class="set"><span>Ignore quiet one-ways<small>Ride the wrong way along quiet one-way streets when it's worth it</small></span><input type="checkbox" id="oneway"></label>
     <div class="set"><span>Marked roads<small id="marks-text"></small></span><button type="button" id="marks-add" class="pill ghost">Add</button></div>
     <ul id="marks-list" class="marks-list"></ul>
+  </section>
+  <section class="opt-part" id="opt-learn">
+    <label class="set"><span>Learn from your rides<small id="learn-n"></small></span><input type="checkbox" id="learn"></label>
+    <ul id="learn-list" class="learn-list"></ul>
+    <p class="lede" id="learn-none"></p>
+    <p class="lede">Best for you leans towards the streets and kinds of road you use. Trips where you pick the fastest or shortest don't count, and those two are never changed by it.</p>
+    <div class="row"><button type="button" id="learn-reset" class="pill ghost" hidden>Start again</button></div>
   </section>
   <section class="opt-part" id="opt-nav">
     <label class="set"><span>Voice<small>Spoken turns</small></span><input type="checkbox" id="voice"></label>
@@ -331,5 +340,6 @@
 <script src="options.js"></script>
 <script src="marks.js"></script>
 <script src="walkon.js"></script>
+<script src="learn.js"></script>
 </body>
 </html>

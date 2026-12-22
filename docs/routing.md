@@ -100,3 +100,18 @@ The settings on the phone pick between the costs that were built:
 The simplest way is to change one thing at a time, build, and see whether the routes look more like the way you'd go. The [development guide](development.md) shows how to try routes in a browser on your computer, which is much quicker than a release.
 
 A more thorough way, if you record your rides: compare the times the app planned with the times you took (the app keeps both), by kind of street. The speeds and waits here came from doing just that.
+
+## Learning from rides
+
+`taste.json` is where everyone starts. From there the app learns on the phone. After each ride it matches the recording to the streets and compares them with the way it would have said.
+
+- **Streets.** The ones you took get a little cheaper, the ones it said and you passed over a little dearer. One ride moves a street slightly and a habit moves it a lot, from about 0.4 to 2.5 times its cost. On busy roads with no lane, habit counts for less.
+- **Kinds of road.** If you use more bike lanes than it expected, say, all bike lanes get slightly cheaper, so it carries over to places you haven't been. There are eight: main roads with and without a lane, medium roads, quiet streets, paths, lanes and signed routes, parks, and climbing. The rate is slow and the shift is limited.
+- **Speed.** Times are scaled by how fast you go, separately for a bike, an e-bike and walking.
+- **Ratings.** "Spot on" and "Not my way" count for or against the streets on that route. "Too busy", "Hills" and "Fiddly turns" nudge the taste behind them.
+
+People ride differently for different reasons, so not every ride counts. If you picked the fastest or shortest, or asked for quiet, new streets or parks, the ride only teaches speed. A ride recorded without a route counts for half. **Just this once** on the card after a ride takes that lesson back. The fastest and shortest options are never changed by any of it.
+
+How well it works: replaying 229 real rides in London in order, and scoring how much of each one "Best for you" got right before learning from it, it went from 46% to 54%. Starting with tastes made up to be wrong for that rider, it went from 35% to 50%. People often go different ways on the same trip, so nothing gets near 100%.
+
+It's all in `web/learn.js` and `learnFrom()` in `web/offline.js`. Settings, **Learns from your rides**, shows what it's learned, turns it off or starts it again. Streets are remembered by where they are, so new map data doesn't lose it.

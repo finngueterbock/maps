@@ -191,6 +191,29 @@ def walks_and_marks(p):
     check('walks and marks: no errors', not a.errs, a.errs[:3]); a.close()
 
 
+def learning(p):
+    """it learns from the way you went: not when you asked for the fastest, not when you say so, and never the fastest or shortest themselves"""
+    a = Page(p); _, h, to = two_places(a); dest = json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))
+    a.E("window.raws = {}; const N0 = N.ride; N.ride = (id) => (raws[id] ? JSON.stringify(raws[id]) : N0.call(N, id)); 0"); a.loc(h['lat'], h['lon'])
+    plan = lambda: (a.E("S.res = null; S.to = %s; SET.mode = 'fixie'; plan()" % dest), a.g.wait_for_function("S.res && S.res.options", timeout=30000), a.w(300))
+    # a ride along an option, as the phone would have recorded it: finished() is what runs when a trip ends
+    a.E("""window.rode = (id, along, picked, mode = 'fixie', pace = 1) => { const c = cumul(along.line); const pts = []; const v = along.metres / along.secs / pace; let t = Date.now() - along.secs * pace * 1000; for (let m = 0; m <= along.metres; m += v * 2, t += 2000) { const q = posAt(along.line, c, m); pts.push({ t, la: q[1], lo: q[0], acc: 5, spd: v }); }
+      raws[id] = [{ type: 'start', kind: 'nav', mode, goal: 'usual', option: { name: picked.name } }, ...pts]; finished(id, { started: pts[0].t, meta: raws[id][0] }, { first: picked, o: picked, reroutes: 0, late: 0 }); }; 0""")
+    plan(); a.E("window.os = S.res.options; window.best = os[0]; window.other = os.find((o) => !/^best|fastest|shortest/i.test(o.name)) || os[os.length - 1]; $('sheet-x').click()"); share = "((o) => { const s = new Set(other.line.map(String)); return o.line.filter((q) => s.has(String(q))).length / o.line.length; })"
+    a.E("rode('one', other, best)"); a.g.wait_for_function("LEARN.did.one", timeout=30000); a.w(600); check('learned from going another way, and says what', a.vis('done-learn') and a.E('LEARN.n') == 1, a.E("$('done-learn').textContent")); a.shot('learned')
+    a.g.click('#learn-undo'); a.w(500); check('just this once: forgotten', a.E('LEARN.n') == 0 and a.E("!LEARN.all.y && LEARN.all.d.every((x) => Math.abs(x) < 1e-6)"), a.E("$('toast').textContent")); a.E("$('done-skip').click()"); a.w(300)
+    a.E("rode('two', other, { ...other, name: 'Fastest' })"); a.g.wait_for_function("LEARN.did.two", timeout=30000); a.w(400); check('a trip for the fastest teaches no taste, only speed', a.E('LEARN.n') == 0 and a.E('LEARN.speed.cycle.length') == 2 and a.vis('done-learn'), a.E("$('done-learn').querySelector('span').textContent")); a.E("$('done-skip').click()"); a.w(300)
+    for k in range(5): a.E(f"rode('r{k}', other, best, 'fixie', 1.2)"); a.g.wait_for_function(f"LEARN.did.r{k}", timeout=30000); a.w(200); a.E("$('done-skip').click()"); a.w(150)
+    was = a.E(f"{share}(best)"); plan(); now = a.E(f"{share}(S.res.options[0])"); check('five rides that way: best for you leans to it', now > was, f'{was:.0%} of it before, {now:.0%} now'); secs = a.E("[os, S.res.options].map((x) => x.find((o) => /fastest/i.test(o.name)).metres)"); check('the fastest is the same way as before', abs(secs[0] - secs[1]) < 120, secs)
+    check('and it knows how fast you go', 1.02 < a.E("speedOf('cycle')") < 1.25, a.E("speedOf('cycle')")); a.E("$('sheet-x').click(); $('you-open').click(); $('gear').click()"); a.w(400); a.g.click('#settings [data-opt="learn"]'); a.w(400); a.shot('learning'); check('Settings says what it has learned', a.E("$('learn-list').children.length") > 0, a.E("[...$('learn-list').children].map((x) => x.textContent).join(' | ')"))
+    a.g.click('#learn'); a.w(500); plan(); a.w(200); check('turned off: as it was at the start', a.E("S.res.options[0].metres === best.metres && S.res.options[0].secs === best.secs")); a.E("$('sheet-x').click()"); a.E("$('learn').click()"); a.w(400); a.E("$('learn-reset').click()"); a.w(400); check('start again: nothing learned', a.E('LEARN.n') == 0 and a.E('LEARN.all') is None)
+    a.g.click('#toast button'); a.w(400); check('and undone', a.E('LEARN.n') == 5)
+    # the ratings, and it all still there after the app's closed
+    d = a.E('LEARN.all.d[7]'); a.E("(() => { app.back(); app.back(); app.back(); })()"); a.E("rode('six', best, best)"); a.g.wait_for_function("LEARN.did.six", timeout=30000); a.E("$('verdict').children[2].click(); [...$('reasons').children].find((b) => b.dataset.r === 'hills').click(); $('done-send').click()"); a.w(900); check('too hilly: climbs count for more', a.E('LEARN.all.d[7]') > d + 0.05)
+    n = a.E('[LEARN.n, LEARN.all.y.length]'); a.g.reload(); a.g.wait_for_function("document.body.classList.contains('map-ready')", timeout=30000); a.w(800); check('kept when the app opens again', a.E('[LEARN.n, LEARN.all.y.length]') == n, n)
+    check('learning: no errors', not a.errs, a.errs[:3]); a.close()
+
+
 def suggestions(a):
     """the trip you're likely to make, on the made-up rides: at a few times and places, then the card itself"""
     a.E("""(() => { const g = trips(RIDES).all[0].at; const p = (x, name, cat) => ({ name, cat, lat: x[0], lon: x[1], kind: 'Saved' });
@@ -285,11 +308,12 @@ def options(p):
 
 with sync_playwright() as p:
     if '--pictures' in sys.argv: k = sys.argv.index('--pictures'); pictures(p, *sys.argv[k + 1:k + 3]); sys.exit(1 if bad else 0)
+    if '--learning' in sys.argv: learning(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--marks' in sys.argv: walks_and_marks(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--guiding' in sys.argv: guiding(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--options' in sys.argv: options(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     repeats(p)
-    if not ONLY: options(p); guiding(p); walks_and_marks(p)
+    if not ONLY: options(p); guiding(p); walks_and_marks(p); learning(p)
     if ONLY: print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     a = Page(p)
     check('opens with no errors', not a.errs, a.errs[:3])
