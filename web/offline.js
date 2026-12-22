@@ -378,8 +378,13 @@ const segD = (la, lo, a, b, kx) => { const ax = (a[0] - lo) * kx; const ay = (a[
 const lineD = (la, lo, l, kx) => { let d = Infinity; for (let i = 1; i < l.length; i++) d = Math.min(d, segD(la, lo, l[i - 1], l[i], kx)); return d; };
 function cellsNear(box, add) { const S = new Set(); const la0 = Math.floor((box[1] * 111195) / 100) - add; const la1 = Math.floor((box[3] * 111195) / 100) + add; const k = 111195 * Math.cos(RT.head.lat0 * D2R); const lo0 = Math.floor((box[0] * k) / 100) - add; const lo1 = Math.floor((box[2] * k) / 100) + add; for (let i = la0; i <= la1; i++) for (let j = lo0; j <= lo1; j++) for (const s of RT.tg.get(i * 100003 + j) || []) S.add(s); return S; }
 const boxOfLine = (l) => { const b = [180, 90, -180, -90]; for (const [x, y] of l) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } return b; };
-// the streets along a line: `need` of a street's three test points within `tol` metres of it
-function streetsOn(l, tol, need) { const tp = testPoints(); const kx = 111195 * Math.cos(l[0][1] * D2R); const out = []; for (const k of cellsNear(boxOfLine(l), 1)) { let n = 0; for (let q = 0; q < 3; q++) if (lineD(tp[k * 6 + q * 2], tp[k * 6 + q * 2 + 1], l, kx) <= tol) n++; if (n >= need) out.push(k); } return out; }
+// a quarter, half and three quarters of the way along a street, on the street itself however much it bends
+function along(k, kx) {
+  const p = shapePts(k); const c = [0]; for (let i = 1; i < p.length; i++) c.push(c[i - 1] + Math.hypot((p[i][1] - p[i - 1][1]) * 111195, (p[i][0] - p[i - 1][0]) * kx)); const all = c[c.length - 1];
+  return [0.25, 0.5, 0.75].map((f) => { let i = 1; while (i < p.length - 1 && c[i] < f * all) i++; const g = Math.min(1, Math.max(0, (f * all - c[i - 1]) / Math.max(c[i] - c[i - 1], 1e-9))); return [p[i - 1][0] + (p[i][0] - p[i - 1][0]) * g, p[i - 1][1] + (p[i][1] - p[i - 1][1]) * g]; });
+}
+// the streets along a line: `need` of those three points within `tol` metres of it
+function streetsOn(l, tol, need) { testPoints(); const kx = 111195 * Math.cos(l[0][1] * D2R); const out = []; for (const k of cellsNear(boxOfLine(l), 1)) { let n = 0; for (const [x, y] of along(k, kx)) if (lineD(y, x, l, kx) <= tol) n++; if (n >= need) out.push(k); } return out; }
 function streetsIn(ring) { const tp = testPoints(); const out = []; for (const k of cellsNear(boxOfLine(ring), 0)) { const y = tp[k * 6 + 2]; const x = tp[k * 6 + 3]; let on = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) if ((ring[i][1] > y) !== (ring[j][1] > y) && x < ((ring[j][0] - ring[i][0]) * (y - ring[i][1])) / (ring[j][1] - ring[i][1]) + ring[i][0]) on = !on; if (on) out.push(k); } return out; }
 const BUSY = new Set(['trunk', 'primary', 'secondary', 'tertiary']);     // the main roads round and through a park aren't part of its slow zone
 // set out what the marks that came with a request do to each street. Only what the last request touched is put back
@@ -390,15 +395,17 @@ function useMarks(o) {
   const each = (ks, f) => { for (const k of ks) for (const e of [r.of[k * 2], r.of[k * 2 + 1]]) if (e >= 0) { f(e); r.marked.push(e); } };
   for (const m of M) if (m.k === 'road') for (const l of m.lines || []) if (l.length > 1) each(streetsOn(l, 5, 3), (e) => { r.badAt[e] = 1; r.pen[e] = r.len[r.shape[e]] * BAD; });
   for (const m of M) if (m.k === 'junction') {
-    const kx = 111195 * Math.cos(m.ll[1] * D2R); const here = (i) => Math.hypot((lat(i) - m.ll[1]) * 111195, (lon(i) - m.ll[0]) * kx) <= 22; const [x, y] = m.ll;
-    each(cellsHere(x, y), (e) => { if (here(r.v[e]) && !here(edgeU(e))) r.pen[e] += CROSS; });
+    const kx = 111195 * Math.cos(m.ll[1] * D2R); const here = (i) => Math.hypot((lat(i) - m.ll[1]) * 111195, (lon(i) - m.ll[0]) * kx) <= 22;
+    for (const i of nodesNear(m.ll[1], m.ll[0])) if (here(i)) for (let q = r.inPtr[i]; q < r.inPtr[i + 1]; q++) { const e = r.inE[q]; if (!here(edgeU(e))) { r.pen[e] += CROSS; r.marked.push(e); } }     // charged on the way in
   }
   if (o.bike !== 'ebike' || o.mode === 'walk') return; const eb = r.head.ebike;
   const slow = (v, all) => (e) => { if (!all && BUSY.has(r.head.cls[r.cls[r.shape[e]]])) return; const t = F16[r.t[e]]; if (t < Infinity) r.slow[e] = Math.max(0, r.len[r.shape[e]] / (v / 3.6) - Math.max(0, t * eb[0] - (r.up[e] / 100) * eb[1])); };
   for (const m of M) if (m.k === 'zone' && m.ring.length > 2) each(streetsIn(m.ring), slow(m.v || SLOW));
   for (const m of M) if (m.k === 'fast' || m.k === 'slow') for (const l of m.lines || []) if (l.length > 1) each(streetsOn(l, m.tol || 5, m.tol ? 2 : 3), m.k === 'fast' ? (e) => { r.slow[e] = 0; } : slow(m.v || SLOW, true));     // what you've ridden beats the list, the newest last
 }
-function cellsHere(lo, la) { testPoints(); return cellsNear([lo - 0.0006, la - 0.0004, lo + 0.0006, la + 0.0004], 2); }
+// streets are found by their middles, so a long one can be under your finger with its middle well away
+function cellsHere(lo, la) { testPoints(); return cellsNear([lo, la, lo, la], 8); }
+function* nodesNear(la, lo) { const ci = Math.floor((la * 1e6) / 4000); const cj = Math.floor((lo * 1e6) / 6000); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) yield* RT.grid.get(`${ci + i},${cj + j}`) || []; }
 // the street at a spot, for marking: its name, the stretch around there (about 200 m each way, while it keeps the name) and the nearest junction
 function streetAt(la, lo) {
   const r = RT; const kx = 111195 * Math.cos(la * D2R); const side = new Set(['footway', 'pedestrian', 'path', 'steps', 'service']); const minor = (k) => !r.head.names[r.name[k]] && side.has(r.head.cls[r.cls[k]]);
@@ -415,9 +422,9 @@ function streetAt(la, lo) {
     for (const [k, y] of [...function* () { for (let e = r.ptr[n]; e < r.ptr[n + 1]; e++) yield [r.shape[e], r.v[e]]; for (let i = r.inPtr[n]; i < r.inPtr[n + 1]; i++) yield [r.shape[r.inE[i]], edgeU(r.inE[i])]; }()]) if (!got.has(k) && same(k)) { got.set(k, d); q.push([d + r.len[k], y]); }
   }
   // the nearest place where three or more proper streets meet
-  let jn = -1; let jd = 45; const near = new Set(); for (const k of cellsHere(lo, la)) for (const e of [r.of[k * 2], r.of[k * 2 + 1]]) if (e >= 0) { near.add(r.v[e]); near.add(edgeU(e)); }
+  let jn = -1; let jd = 45;
   const meets = (n) => { const m = new Set(); for (let e = r.ptr[n]; e < r.ptr[n + 1]; e++) if (!minor(r.shape[e])) m.add(r.shape[e]); for (let i = r.inPtr[n]; i < r.inPtr[n + 1]; i++) if (!minor(r.shape[r.inE[i]])) m.add(r.shape[r.inE[i]]); return m; };
-  for (const n of near) { const d = Math.hypot((lat(n) - la) * 111195, (lon(n) - lo) * kx); if (d < jd && meets(n).size >= 3) { jd = d; jn = n; } }
+  for (const n of nodesNear(la, lo)) { const d = Math.hypot((lat(n) - la) * 111195, (lon(n) - lo) * kx); if (d < jd && meets(n).size >= 3) { jd = d; jn = n; } }
   const names = jn < 0 ? [] : [...new Set([...meets(jn)].map((k) => r.head.names[r.name[k]]).filter(Boolean))]; const ks = [...got.keys()];
   const lines = ks.map(shapePts); const w = boxOfLine(lines.flat());
   return { name: what(e0), metres: Math.round(Math.hypot((w[2] - w[0]) * kx, (w[3] - w[1]) * 111195)), lines, junction: jn < 0 ? null : { ll: [lon(jn), lat(jn)], metres: Math.round(jd), name: names.length > 1 ? `${names[0]} and ${names[1]}` : names[0] || 'Junction' } };

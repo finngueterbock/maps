@@ -12,7 +12,7 @@ let last = null;
 globalThis.postMessage = (m) => { last = m; };
 globalThis.onmessage = null;
 // the worker script, run here as if it were the worker
-new Function(readFileSync(join(root, 'web', 'offline.js'), 'utf8'))();
+new Function(`${readFileSync(join(root, 'web', 'offline.js'), 'utf8')}; globalThis.marksOn = (ls) => ls.filter((l) => streetsOn(l, 5, 3).length).length;`)();
 let n = 0;
 async function call(op, args) { last = null; await globalThis.onmessage({ data: { id: ++n, op, args } }); return last; }
 const blob = (k) => new Blob(pack[k].files.map((f) => readFileSync(join(dir, f))));
@@ -56,5 +56,18 @@ r = await call('plan', { a, b, mode: 'cycle' }); const usual = r.out.options[0];
 const qt = r.out.options && r.out.options.find((x) => x.name.startsWith('Quietest')); check(qt && (qt.metres * qt.busy) <= usual.metres * usual.busy + 100 * 50, `quieter: ${qt && `${qt.busy}% busy, ${Math.round(qt.secs / 60)} min`}, usually ${usual.busy}%, ${Math.round(usual.secs / 60)} min (${r.ms} ms)`);
 // leaning towards new streets: a "Most new streets" option when one fits in the extra 10 minutes (in hills it may not)
 r = await call('plan', { a, b, mode: 'cycle', goal: 'new', mins: 10 }); check(r.out.options && r.out.options.length > 0, `new streets: ${r.out.options && r.out.options.map((x) => `${x.name} new ${x.new} m`).join(' | ')}`);
+// marks: every piece of a marked road is found again (however it bends), it costs more to use, and nothing's left behind after
+{
+  const L = plan.line; const spots = [0.2, 0.4, 0.5, 0.6, 0.8].map((f) => L[Math.floor(f * (L.length - 1))]); let found = 0; let lost = 0;
+  for (const [lo, la] of spots) {
+    const s = (await call('street', [la, lo])).out; if (s.error) { lost++; continue; }
+    const len = (o) => { const S = new Set(s.lines.flat().map(String)); return o.line.filter((p) => S.has(String(p))).length; };
+    const kept = (await call('plan', { a, b, mode: 'cycle', marks: [{ k: 'road', lines: s.lines }] })).out.options;
+    found++; if (len(kept[0]) > len(plan)) lost++;
+    const m = globalThis.marksOn(s.lines); if (m < s.lines.length) { lost++; console.log(`     ${s.name}: ${m} of ${s.lines.length} pieces`); }
+  }
+  check(found >= 4 && !lost, `bad roads: ${found} of ${spots.length} spots, every piece matched`);
+  r = await call('plan', { a, b, mode: 'cycle' }); check(r.out.options[0].secs === plan.secs && r.out.options[0].metres === plan.metres, 'and gone again: the same plan as before');
+}
 r = await call('plan', { a: [0, 0], b, mode: 'cycle' }); check(!!r.out.error, `outside the map: "${r.out.error}"`);
 console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);
