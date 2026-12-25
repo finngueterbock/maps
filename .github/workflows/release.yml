@@ -103,6 +103,7 @@ jobs:
       - name: The app
         env:
           MAPS_REPO: ${{ github.repository }}
+          MAPS_WEB: ${{ vars.MAPS_WEB }}     # the desktop site, if you have one (docs/desktop.md)
           MAPS_VERSION: ${{ github.run_number }}
           MAPS_KEYSTORE: ${{ runner.temp }}/maps.jks
           MAPS_STORE_PASS: ${{ secrets.MAPS_STORE_PASS }}

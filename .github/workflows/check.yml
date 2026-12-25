@@ -66,6 +66,7 @@ jobs:
       - name: App
         env:
           MAPS_REPO: ${{ github.repository }}
+          MAPS_WEB: https://maps.example.org
         run: cd android && ./gradlew --no-daemon -q assembleRelease
 
       - uses: actions/upload-artifact@v7

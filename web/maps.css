@@ -595,3 +595,60 @@ body.marking #viewing, body.marking #done, body.marking #dock, body.marking #she
 /* what it's learned */
 .learned { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; padding: 8px 8px 8px 14px; min-height: 44px; border-radius: 18px; border: 1px solid var(--line); } .learned[hidden] { display: none; } .learned .ic { flex: none; color: var(--accent); } .learned span { flex: 1; font-size: 13.5px; line-height: 1.3; } .learned .pill { flex: none; } .learned .pill[hidden] { display: none; }
 .learn-list { list-style: none; margin: 4px 0 8px; padding: 0; } .learn-list li { padding: 10px 0 10px 18px; position: relative; font-weight: 600; } .learn-list li::before { content: ''; position: absolute; left: 0; top: 17px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+/* points a route's been pulled through */
+.flag.via { width: 14px; height: 14px; background: #fff; border: 3px solid var(--accent); box-shadow: 0 1px 6px rgba(0, 0, 0, .35); cursor: grab; } .flag.via.hover { pointer-events: none; } .flag.via.tiny { width: 9px; height: 9px; border-width: 2px; }
+.dot.via { width: 10px; height: 10px; margin: 0 1px; background: #fff; border: 3px solid var(--accent); } .trip-pulls { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; } .trip-pulls span { flex: 1; } .trip-pulls button { padding: 4px 8px; color: var(--accent); font-weight: 650; }
+/* a phone and a computer */
+.link-card .title { font: 800 22px/1.2 var(--display); } .link-card .row { margin: 16px 0 0; } .link-card .row .pill { flex: 1; } .link-card .lede { font-size: 15px; margin: 10px 0; } .link-card .warn { color: var(--text); }
+.link-code { font: 800 38px/1 var(--display); letter-spacing: .12em; text-align: center; margin: 14px 0; } .link-note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+.qr { display: block; width: min(300px, 72vw); height: auto; margin: 16px auto 6px; background: #fff; border-radius: 18px; stroke: none; } .qr path { fill: #000; stroke: none; }
+.link-steps { margin: 12px 0 0; padding: 0 0 0 22px; line-height: 1.5; } .link-steps li { display: list-item; color: var(--text); font-weight: 600; }
+#send, #keep-route, #route-gpx, #more-gpx, #more-phone { display: none; }
+
+/* ---------- the desktop site (desk.js): the same page with no riding in it, and on a wide screen a column on the left ---------- */
+.desk #record, .desk #rec, .desk #update, .desk #go, .desk #nope, .desk [data-opt=lite], .desk [data-opt=nav], .desk #opt-app .set:not(:has(#help-open)), .desk [data-opt=app], .desk #opt-data .set:last-child button { display: none; }
+.desk #send, .desk #keep-route, .desk #route-gpx, .desk #more-gpx, .desk #more-phone { display: block; }
+.desk .go-row .pill { padding-left: 14px; padding-right: 14px; font-size: 15px; }
+.desk button:hover:not(:disabled) { filter: brightness(1.06); } .desk :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } .desk input:focus-visible, .desk textarea:focus-visible { outline: 0; } .link-say { text-align: center; font-weight: 600; margin: 12px 0 0; } .desk .set:has(#sugs) { display: none; }
+.rail, .prof, .desk .zoom { display: none; } .picked > button:first-child { background: var(--haze); border-radius: 14px; }
+@media (min-width: 900px) {
+  .desk { --col: 400px; --rail: 68px; }
+  /* the rail, as on the tracker: the name, what there is, and where to go */
+  .desk .rail { position: fixed; left: 0; top: 0; bottom: 0; width: var(--rail); z-index: 11; display: flex; flex-direction: column; padding: 18px 10px; background: var(--bg) radial-gradient(150% 36% at 0% 0%, var(--haze), transparent 72%); background-image: radial-gradient(150% 36% at 0% 0%, var(--haze), transparent 72%), radial-gradient(160% 30% at 100% 100%, var(--haze2), transparent 72%); border-right: 1px solid var(--line); }
+  .rail-mark { font: 800 13px/1 var(--display); letter-spacing: -.02em; text-align: center; } .rail-say { display: none; }
+  .rail-top { margin-top: 22px; } .rail-nav { margin-top: auto; } .rail-top, .rail-nav { display: grid; gap: 4px; }
+  .rail button { display: flex; align-items: center; gap: 11px; min-height: 42px; padding: 0 13px; border-radius: 14px; color: var(--muted); font: 500 12px var(--mono); letter-spacing: .02em; font-stretch: 90%; text-align: left; white-space: nowrap; } .rail button span { display: none; } .rail button .ic { width: 20px; height: 20px; }
+  .rail button:hover { color: var(--text); background: var(--line); filter: none; } .rail button.on { color: var(--accent); background: var(--haze); }
+  /* the column */
+  .desk .dock, .desk .sheet, .desk .panel, .desk .pin-pop, .desk .choose-card { left: calc(var(--rail) + 12px); right: auto; width: var(--col); }
+  .desk .dock { top: 12px; bottom: auto; } .desk .dock-grip, .desk #you-open, .desk #more-phone, .desk #more-places { display: none; } .desk .more-sec:has(#more-places) { display: none; }
+  .desk #more { max-height: calc(100vh - 170px); height: auto !important; } .desk #more[hidden] { display: block !important; }
+  .desk .quick { flex-wrap: wrap; overflow: visible; }
+  body.desk.planning .dock, body.desk.finding .dock, body.desk.choosing .dock, body.desk.viewing .dock { transform: translateX(-24px); }
+  .desk .sheet { top: 12px; bottom: auto; max-height: calc(100vh - 24px); border-radius: 28px; border-bottom: 1px solid var(--glass-edge); transform: none; animation: pop .2s var(--ease); padding-top: 12px; }
+  .desk .sheet .grab { display: none; } .desk #sheet { touch-action: auto; } .desk .sheet-x { top: 8px; } .desk #sheet .trip { margin-top: 36px; }
+  body.desk.choosing #sheet, body.desk.choosing #pin { transform: translateX(-24px); opacity: 0; }
+  .desk .cards { flex-direction: column; overflow: visible; } .desk .card { flex: none; width: 100%; padding: 12px 16px; } .desk .card .big { font-size: 26px; } .desk .hills { display: none; }
+  .desk .go-row { position: sticky; bottom: -14px; margin: 0 -14px; padding: 10px 14px 14px; background: var(--solid); border-top: 1px solid var(--line); }
+  .desk .panel { top: 12px; bottom: 12px; border-radius: 28px; border: 1px solid var(--glass-edge); box-shadow: var(--shadow); padding: 14px; animation: pop .2s var(--ease); }
+  .desk #you-back, .desk #rides-back, .desk #places-back, .desk #set-back, .desk #gear { display: none; }
+  .desk #find .find-head { order: 1; align-items: center; } .desk #find .find-tools { order: 2; } .desk #find #hits { order: 3; flex-direction: column; }
+  .desk .pin-pop, .desk .choose-card { bottom: auto; top: 12px; animation: pop .2s var(--ease); }
+  body.desk.planning .pin-pop, .desk #viewing { top: auto; bottom: 16px; left: calc(var(--rail) + var(--col) + 28px); width: min(460px, calc(100vw - var(--rail) - var(--col) - 110px)); }
+  body.desk.planning .pin-pop { bottom: 166px; }
+  .desk #side, body.desk.planning #side, body.desk.choosing #side { bottom: 24px; right: 16px; } .desk .zoom { display: grid; font: 500 22px/1 var(--ui); } .desk .zoom + .zoom { margin-top: -4px; }
+  body.desk.planning #side { bottom: 166px; }
+  .desk #crosshair, .desk #toast { left: calc(50% + (var(--rail) + var(--col) + 24px) / 2); } .desk #toast { top: 20px; max-width: 460px; }
+  .desk .opt { align-items: center; justify-content: center; } .desk .glass.opt-card { max-width: 460px; border-radius: 28px; border-bottom: 1px solid var(--glass-edge); animation: pop .2s var(--ease); }
+  /* the height along the way */
+  .desk .prof { display: block; position: fixed; left: calc(var(--rail) + var(--col) + 28px); right: 16px; bottom: 16px; z-index: 7; height: 134px; padding: 12px 18px 14px; border-radius: 24px; } .desk .prof[hidden], body.desk.choosing .prof { display: none; }
+  .prof-say { display: flex; align-items: baseline; gap: 18px; margin: 0 0 8px; color: var(--muted); font: 500 11px var(--mono); font-stretch: 90%; white-space: nowrap; overflow: hidden; } .prof-say b { font: 800 17px var(--display); color: var(--text); letter-spacing: -.01em; min-width: 92px; }
+  .prof-plot { position: relative; height: 74px; cursor: crosshair; } .prof-plot svg { display: block; width: 100%; height: 100%; } .prof-at { position: absolute; top: -2px; bottom: 0; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text); pointer-events: none; }
+  .flag.spot { width: 16px; height: 16px; background: var(--text); border: 3px solid var(--bg); pointer-events: none; }
+  body.desk.planning .maplibregl-ctrl-top-right { top: 0; }
+}
+@media (min-width: 1200px) {
+  .desk { --rail: 168px; } .desk .rail { padding: 24px 14px 18px; } .rail-mark { font-size: 25px; text-align: left; padding: 0 8px; } .rail-say { display: block; margin: 14px 8px 0; color: var(--muted); font: 500 11.5px/1.6 var(--mono); font-stretch: 90%; white-space: pre-line; } .rail button { padding: 0 9px; } .rail button span { display: block; } .rail-top button { min-height: 34px; text-transform: uppercase; letter-spacing: .05em; font-size: 11px; } .rail-top button .ic { width: 17px; height: 17px; }
+}
+@media (min-width: 1600px) { .desk { --col: 440px; } }
+@media (max-height: 640px) and (min-width: 900px) { .desk .rail-say { display: none; } .desk .prof { height: 104px; } .prof-plot { height: 44px; } }

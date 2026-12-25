@@ -6,7 +6,9 @@
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const cssv = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const N = window.Native || browserPhone();
+const N = window.Native || (window.DESK ? deskPhone() : browserPhone());     // the phone; the desktop site's stand-in for it (deskphone.js); or the one for testing
+const DESK = !!N.desk;     // on a computer: the same page without the riding
+const DATAPATH = window.DATAPATH || '/data/';
 const app = (window.app = {});
 // the city in use: name, middle, how far the map may go; then all the cities there are, and whether it's picked by where you are (region.js)
 const REGION = Object.assign({ name: 'your area', centre: [0, 51.5], bounds: null, language: 'en' }, window.REGION || {});
@@ -80,7 +82,7 @@ function sunAlt(ms) {
 const isDark = () => (SET.theme === 'auto' ? sunAlt(Date.now()) < -3 : SET.theme === 'dark') || lite();
 // the phone's own Material You tones, if it gives them (theme.js has the rest)
 let PHONE = null; function phoneColours() { try { PHONE = N.colors ? JSON.parse(N.colors()) : null; } catch { PHONE = null; } } phoneColours();
-const palette = () => (THEMES[SET.palette] && (SET.palette !== 'system' || PHONE) ? SET.palette : 'violet');
+const palette = () => (THEMES[SET.palette] && (SET.palette !== 'system' || PHONE) ? SET.palette : DESK ? 'gradient' : 'violet');
 let MAPC = null;     // the map's colours in this theme
 let varsOn = window.bootVars || [];     // the variables set on the page now (boot.js sets the last visit's)
 function applyTheme() {
@@ -129,7 +131,7 @@ function style(dark) {
   const s = { version: 8, glyphs: 'here://vendor/fonts/{fontstack}/{range}.pbf', sprite: `here://vendor/sprites/${dark ? 'dark' : 'light'}`, sources: {}, layers: [] };
   // before the map data is on the phone there's nothing to draw but the background
   if (!DATA.have) return { ...s, layers: [{ id: 'background', type: 'background', paint: { 'background-color': black ? '#000000' : MAPC.fixed.background } }] };
-  return { ...s, sources: { base: { type: 'vector', url: `pmtiles://${location.origin}/data/map.pmtiles`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://protomaps.com">Protomaps</a>' } },
+  return { ...s, sources: { base: { type: 'vector', url: `pmtiles://${location.origin}${DATAPATH}map.pmtiles`, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://protomaps.com">Protomaps</a>' } },
     layers: basemaps.layers('base', flavour(dark), { lang: REGION.language || 'en' }).map(roadNames).map(dimmed) };
 }
 // lite: shops and cafes faded right back so the streets and the route are what show
@@ -368,6 +370,7 @@ window.fromPhone = (what, d) => {
   else if (what === 'colors') { phoneColours(); restyle(); }
   else if (what === 'pip') { S.pip = !!d.on; document.body.classList.toggle('pip', S.pip); log('floating', { on: S.pip, w: innerWidth, h: innerHeight }); pipLayers(); if (S.nav && S.me) setTimeout(() => camera(S.me, true), 300); }
   else if (what === 'open') opened();
+  else if (what === 'relay') { if (window.relayed) relayed(d); }
   else if (what === 'away') { S.away = !!d.on; if (!S.away && S.nav && S.me && S.nav.follow) camera(S.me, true); }     // off the screen altogether, not in the floating window
 };
 $('locate').onclick = () => {
@@ -433,6 +436,7 @@ async function opened() {
   if (!d) return;
   log('opened from another app', { coords: Number.isFinite(d.lat), words: !!d.q });
   if (S.nav) { toast('Finish this trip first'); return; }
+  if (d.link) { linked(d.link); return; }     // a code on a computer's screen (link.js)
   for (const id of ['places', 'place-edit', 'settings', 'pin', 'you', 'rides', 'again']) $(id).hidden = true;
   if (!$('done').hidden) closeDone();
   if (d.go) { shortcut(d.go); return; }
@@ -498,6 +502,7 @@ function pick(p) {
   log('pick place', { field: S.field, kind: p.kind, name: p.kind === 'Saved' || p.kind === 'Me' ? p.kind : p.name });
   if (S.field === 'stop') { if (p.kind !== 'Me') { S.stops[S.stopAt] = p; recent.add(p); } closeFind(); plan(); return; }
   if (S.field === 'from') S.from = p.kind === 'Me' ? null : p; else { S.to = p; }
+  noPulls(); S.want = null;     // somewhere else: the points it was pulled through were on the old way
   recent.add(p);
   if (S.field === 'from' && !S.to) { S.field = 'to'; $('to').focus(); hits(handy(), true); $('from').value = p.kind === 'Me' ? '' : p.name; return; }
   closeFind(); plan();
@@ -506,7 +511,7 @@ $('where').onclick = () => openFind('to');
 $('find-back').onclick = () => { closeFind(); if ($('sheet').hidden) { clearPlan(); S.to = null; } };
 function swapEnds() {
   const a = S.from || (S.me ? { name: 'My location', kind: 'Pin', lat: S.me.la, lon: S.me.lo } : null); if (!a || !S.to) return false;
-  S.from = S.to; S.to = a; S.stops.reverse(); $('from').value = S.from ? S.from.name : ''; $('to').value = S.to ? S.to.name : ''; log('tap', { b: 'swap' }); N.buzz('12'); return true;
+  S.from = S.to; S.to = a; S.stops.reverse(); S.want = null; $('from').value = S.from ? S.from.name : ''; $('to').value = S.to ? S.to.name : ''; log('tap', { b: 'swap' }); N.buzz('12'); return true;
 }
 $('swap').onclick = () => { if (swapEnds() && S.to && S.from) { closeFind(); plan(); } };
 $('trip-swap').onclick = () => { if (swapEnds() && S.to) { const t = $('trip'); t.classList.remove('flip'); void t.offsetWidth; t.classList.add('flip'); plan(); } };
@@ -529,7 +534,7 @@ function grip(g, row, i) {
   });
 }
 function reorder(i, to) {
-  const list = [start(), ...S.stops, S.to]; const [x] = list.splice(i, 1); list.splice(to, 0, x);
+  const list = [start(), ...realStops(), S.to]; const [x] = list.splice(i, 1); list.splice(to, 0, x);     // a new order: the pulled points belonged to the old one
   const pin = (p) => (p.kind === 'Me' ? { name: 'My location', kind: 'Pin', lat: p.lat, lon: p.lon } : p);
   S.from = list[0].kind === 'Me' ? null : list[0]; S.to = pin(list[list.length - 1]); S.stops = list.slice(1, -1).map(pin);
   log('tap', { b: 'reorder', from: i, to }); plan();
@@ -537,7 +542,7 @@ function reorder(i, to) {
 const savedAt = (p) => p && S.saved.find((x) => Math.abs(x.lat - p.lat) < 1e-4 && Math.abs(x.lon - p.lon) < 1e-4);
 // the trip: start, any stops, end. Tap one to change it; drag the handle to reorder; add a stop at the bottom
 function showTrip(a, b) {
-  const box = $('trip-ends'); box.replaceChildren(); const list = [a, ...S.stops, b];
+  const box = $('trip-ends'); box.replaceChildren(); const real = realStops(); const list = [a, ...real, b];
   list.forEach((p, i) => {
     const kind = i === 0 ? 'from' : i === list.length - 1 ? 'to' : 'stop';
     const r = el('button', 'trip-end'); r.type = 'button';
@@ -545,13 +550,15 @@ function showTrip(a, b) {
     r.append(dot, el('span', '', p.name), el('small', '', kind === 'stop' ? `Stop ${i}` : kind === 'from' ? 'From' : 'To'));
     if (kind === 'stop') {
       const x = el('span', 'trip-x'); x.setAttribute('role', 'button'); x.setAttribute('aria-label', `Remove stop ${i}`); x.append(icon('close'));
-      x.onclick = (e) => { e.stopPropagation(); S.stops.splice(i - 1, 1); log('tap', { b: 'remove stop' }); plan(); }; r.append(x);
+      x.onclick = (e) => { e.stopPropagation(); S.stops.splice(S.stops.indexOf(real[i - 1]), 1); log('tap', { b: 'remove stop' }); plan(); }; r.append(x);
     }
     if (list.length > 2) { const g = el('span', 'grip'); g.setAttribute('aria-label', 'Drag to reorder'); g.append(icon('grip')); grip(g, r, i); r.append(g); }
-    r.onclick = () => { S.stopAt = i - 1; openFind(kind); };
+    r.onclick = () => { S.stopAt = S.stops.indexOf(real[i - 1]); openFind(kind); };
     box.append(r);
   });
-  if (S.stops.length < 5) {
+  const pulls = S.stops.length - real.length;
+  if (pulls) { const r = el('div', 'trip-pulls'); const x = el('button', '', 'Clear'); x.type = 'button'; x.onclick = () => { log('tap', { b: 'clear pulls' }); noPulls(); S.want = null; plan(); }; r.append(el('i', 'dot via'), el('span', '', `Shaped by ${pulls} ${pulls === 1 ? 'point' : 'points'}`), x); box.append(r); }
+  if (real.length < (DESK ? 25 : 5)) {
     const add = el('button', 'trip-add'); add.type = 'button'; add.append(icon('plus'), 'Add stop');
     add.onclick = () => { log('tap', { b: 'add stop' }); S.stopAt = S.stops.length; openFind('stop'); }; box.append(add);
   }
@@ -646,7 +653,7 @@ function showPlace(f, c) {
 $('pin-x').onclick = () => { hidePin(); };
 function showPin(p, named, onMap) {
   pinAt = p; if (!onMap) { setSrc('sel', { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } }] }); $('pin-sub').textContent = ''; }
-  $('pin').hidden = false; $('pin-name').textContent = named ? p.name : 'Dropped pin'; $('pin-from').hidden = !S.to; $('pin-stop').hidden = S.stops.length >= 5; $('pin-to').className = `pill ${$('pin-stop').hidden ? 'go' : 'ghost'}`;     // with a route up, adding a stop is the likely one
+  $('pin').hidden = false; $('pin-name').textContent = named ? p.name : 'Dropped pin'; $('pin-from').hidden = !S.to; $('pin-stop').hidden = realStops().length >= (DESK ? 25 : 5); $('pin-to').className = `pill ${$('pin-stop').hidden ? 'go' : 'ghost'}`;     // with a route up, adding a stop is the likely one
   $('pin-stop').hidden = $('pin-stop').hidden || !S.to; $('pin-to').className = `pill ${$('pin-stop').hidden ? 'go' : 'ghost'}`;
   if (!named) nearName(p).then((n) => { if (pinAt === p) { p.name = n; $('pin-name').textContent = n; } });
 }
@@ -682,15 +689,22 @@ map.on('click', (e) => {
   if (S.res && map.getLayer('alts-hit')) { const h = map.queryRenderedFeatures(e.point, { layers: ['alts-hit'] })[0]; if (h) choose(h.properties.i, true); }
 });
 
+// a computer's screen: everything in a column on the left, the map clear beside it (desk.js, and the end of maps.css)
+const wide = () => DESK && innerWidth >= 900;
+
 /* ---------- planning ---------- */
 const MODE = { fixie: 'cycle', ebike: 'cycle', walk: 'walk' };
 const aMk = new maplibregl.Marker({ element: el('div', 'flag a') }); const bMk = new maplibregl.Marker({ element: el('div', 'flag b') });
-function start() { return S.from || (S.me ? { name: 'My location', kind: 'Me', lat: S.me.la, lon: S.me.lo } : null); }
+// on a computer that doesn't know where it is, trips start from home
+function start() { return S.from || (S.me ? { name: 'My location', kind: 'Me', lat: S.me.la, lon: S.me.lo } : DESK ? S.saved.find((p) => p.cat === 'home' && inside([p.lon, p.lat]) && S.to !== p) || null : null); }
+// your stops; among them S.stops may have points the route's been pulled through (`shape`), which nobody stops at
+const realStops = () => S.stops.filter((p) => !p.shape);
+const noPulls = () => { S.stops = realStops(); };
 async function plan() {
   if (S.viewing) hideRide();
   const a = start(); const b = S.to;
   if (!b) return;
-  if (!a) { toast('Waiting for your location… or pick a start'); N.ask(); openFind('from'); return; }
+  if (!a) { toast(DESK ? 'Where from?' : 'Waiting for your location… or pick a start'); if (!DESK) N.ask(); openFind('from'); return; }
   S.fitted = false; document.body.classList.add('planning'); streetsFade(true); $('sheet').hidden = false; setSheet(false);
   showTrip(a, b);
   for (const x of $('modes').children) x.classList.toggle('on', x.dataset.mode === SET.mode);
@@ -701,23 +715,26 @@ async function plan() {
   if (S.by && S.by < Date.now()) S.by = null; const by = S.by && SET.mode === 'ebike' && !b.loop; showBy();
   const n = ++S.planN; if (by) await bays(); if (n !== S.planN) return;
   const body = { by: by ? byLeft() : undefined, a: [a.lat, a.lon], b: [b.lat, b.lon], loop: b.loop || undefined, mode: MODE[SET.mode], bike: SET.mode === 'ebike' ? 'ebike' : 'fixie', goal: SET.goal, oneway: SET.oneway, hills: SET.hills, extra: SET.extra, mins: LEANS.includes(SET.goal) ? SET.mins : undefined, light: { on: 'dark', off: 'light' }[SET.night] };
-  if (S.stops.length) body.via = S.stops.map((p) => [p.lat, p.lon]);
+  if (S.stops.length) { body.via = S.stops.map((p) => [p.lat, p.lon]); body.shape = S.stops.map((p) => (p.shape ? 1 : 0)); }
   let r;
   const failed = (t) => { $('cards').replaceChildren(el('div', 'card', t)); setSrc('route', empty); setSrc('alts', empty); setSrc('turns', empty); };
-  if (b.loop) { body.a = [a.lat, a.lon]; body.b = body.a; body.mins = b.loop; delete body.via; }     // a round trip: back to where you are now
+  if (b.loop) { body.a = [a.lat, a.lon]; body.b = body.a; body.mins = b.loop; delete body.via; delete body.shape; }     // a round trip: back to where you are now
   try { r = await api(b.loop ? '/api/loop' : '/api/plan', body); } catch { if (n === S.planN) failed(DATA.have ? "The map data on the phone didn't load. Try again, or download it again in Settings" : 'Planning needs the map data. Download it in Settings'); return; }
   if (n !== S.planN) return;
   if (r.error) { failed(r.error); log('plan error', { error: r.error }); return; }
   $('nope').disabled = false;
-  nameStops(r.options, S.stops);
-  S.res = r; S.plan = { id: `${new Date().toISOString().replace(/[:.]/g, '-')}`, body, a: { name: a.kind === 'Me' ? 'My location' : a.name, kind: a.kind }, b: { name: b.name, kind: b.kind }, stops: S.stops.length };
+  nameStops(r.options, realStops());
+  { const pulled = S.stops.filter((p) => p.shape); const got = r.options[0].pulls || []; if (pulled.length && pulled.length === got.length) { pulled.forEach((p, i) => { [p.lon, p.lat] = got[i].ll; }); stopMarks(); } }     // a pulled point sits at the junction it went through
+  S.res = r; S.plan = { id: `${new Date().toISOString().replace(/[:.]/g, '-')}`, body, a: { name: a.kind === 'Me' ? 'My location' : a.name, kind: a.kind }, b: { name: b.name, kind: b.kind }, stops: realStops().length };
   log('planned', { options: r.options.length, took: r.took });
-  cards(); bayNote(); budgetGain(); byWords(r); choose(0, false); fit(); r.options.forEach(nameChange);
+  cards(); bayNote(); budgetGain(); byWords(r); choose(wanted(r.options), false); if (S.keepView) S.keepView = false; else fit(); r.options.forEach(nameChange); if (window.planned) planned(r);
 }
+// which option to open on: the kind asked for (a route sent from a computer, or the one you're pulling about), else the first
+function wanted(os) { const w = S.want; if (!w) return 0; const i = os.findIndex((o) => o.name.toLowerCase().includes(w)); return i < 0 ? 0 : i; }
 const stopMks = [];
 function stopMarks() {
   stopMks.forEach((m) => m.remove()); stopMks.length = 0;
-  S.stops.forEach((p, i) => stopMks.push(new maplibregl.Marker({ element: el('div', 'flag s', String(i + 1)) }).setLngLat([p.lon, p.lat]).addTo(map)));
+  let n = 0; S.stops.forEach((p) => { if (p.shape && S.nav) return; const m = new maplibregl.Marker({ element: p.shape ? el('div', S.stops.length > 12 ? 'flag via tiny' : 'flag via') : el('div', 'flag s', String(++n)) }).setLngLat([p.lon, p.lat]).addTo(map); stopMks.push(m); if (window.pullMark) pullMark(m, p); });
 }
 // the planner marks where each stop is; it's said and shown with the stop's name
 function nameStops(os, list) { for (const o of os) for (const s of o.steps) if (s.kind === 'stop' && !s.change) { const p = list[s.stop]; if (p) s.onto = p.name; s.onto = s.onto || 'your stop'; s.text = /^Near /.test(s.onto) ? `Stop near ${s.onto.slice(5)}` : `Stop at ${s.onto}`; } }
@@ -758,7 +775,7 @@ function hills(o, k) {
 // swiping the cards picks the one that lands in the middle, and shows it on the map
 let swipeT;
 function swiped() {
-  const c = $('cards'); if (!S.res || !c.children.length) return;
+  const c = $('cards'); if (!S.res || !c.children.length || wide()) return;
   const mid = c.getBoundingClientRect().left + c.clientWidth / 2; let best = 0; let d = Infinity;
   [...c.children].forEach((x, j) => { const r = x.getBoundingClientRect(); const e = Math.abs(r.left + r.width / 2 - mid); if (e < d) { d = e; best = j; } });
   if (best !== S.sel && S.res.options[best]) choose(best, 'swipe');
@@ -771,6 +788,7 @@ function choose(i, tapped) {
   S.sel = i; const o = S.res.options[i]; showChange(o);
   [...$('cards').children].forEach((c, j) => c.classList.toggle('on', j === i));
   if (tapped) { if (tapped !== 'swipe') $('cards').children[i].scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); N.buzz('12'); log('choose', { i, name: o.name, by: tapped === 'swipe' ? 'swipe' : 'tap' }); }
+  if (window.deskChose) deskChose(o);
   setSrc('alts', { type: 'FeatureCollection', features: S.res.options.flatMap((x, j) => (j === i ? [] : [{ type: 'Feature', properties: { i: j }, geometry: { type: 'LineString', coordinates: x.line } }])) });
   // draw the chosen route in, start to end
   const full = feats(o); const total = o.line.length; const t0 = performance.now(); const id = ++drawAnim;
@@ -793,7 +811,7 @@ function fit() {
   if (innerHeight - top - bottom < 160) top = inset + 16;
   bottom = Math.min(bottom, innerHeight - top - 120);
   S.fitted = true; if (vis) document.body.style.setProperty('--sheet', `${vis}px`);     // the side buttons sit just above it
-  map.fitBounds([[w, s], [e, n]], { padding: { top, bottom, left: 36, right: 64 }, duration: 700, bearing: 0, pitch: 0 });
+  map.fitBounds([[w, s], [e, n]], { padding: wide() ? { top: 60, bottom: 60, left: 60, right: 100 } : { top, bottom, left: 36, right: 64 }, duration: 700, bearing: 0, pitch: 0 });
 }
 // moving the map yourself stops it refitting when the sheet changes size
 map.on('movestart', (e) => { if (e.originalEvent) S.fitted = false; });
@@ -854,7 +872,7 @@ function budgetGain() {
 let BAYS = null;
 async function bays() {
   if (BAYS) return BAYS;
-  try { const r = await fetch('/data/docks.json'); if (r.ok) { BAYS = await r.json(); try { localStorage.setItem('maps.bays', JSON.stringify(BAYS)); } catch { /* */ } } } catch { /* */ }
+  try { const r = await fetch(`${DATAPATH}docks.json`); if (r.ok) { BAYS = await r.json(); try { localStorage.setItem('maps.bays', JSON.stringify(BAYS)); } catch { /* */ } } } catch { /* */ }
   if (!BAYS) try { BAYS = JSON.parse(localStorage.getItem('maps.bays') || 'null'); } catch { /* */ }
   if (BAYS) setSrc('bays', { type: 'FeatureCollection', features: BAYS.map(([x, y]) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [x, y] } })) });
   return BAYS;
@@ -881,7 +899,7 @@ async function bayNote() {
 }
 function clearPlan() {
   if (SET.mode !== FRESH.mode || SET.goal !== FRESH.goal) { Object.assign(SET, FRESH); save(); showBays(); }
-  S.by = null; showChange(null); S.res = null; S.planN++; S.stops = []; stopMarks(); $('sheet').hidden = true; document.body.classList.remove('planning'); streetsFade(false); setSrc('route', empty); setSrc('turns', empty); setSrc('alts', empty); aMk.remove(); bMk.remove();
+  S.by = null; S.want = null; S.sent = null; showChange(null); S.res = null; S.planN++; S.stops = []; stopMarks(); $('sheet').hidden = true; document.body.classList.remove('planning'); streetsFade(false); setSrc('route', empty); setSrc('turns', empty); setSrc('alts', empty); aMk.remove(); bMk.remove();
   $('where-text').textContent = 'Where to?'; suggest();
 }
 $('sheet-x').onclick = () => { log('tap', { b: 'close plan' }); clearPlan(); S.to = null; S.from = null; };
@@ -967,7 +985,7 @@ function keepNav() { const n = S.nav; if (!n) { localStorage.removeItem(NAVKEY);
 function go() {
   const o = S.res.options[S.sel]; const p = S.plan;
   if (o.onfoot) { SET.mode = 'walk'; Object.assign(p.body, { mode: 'walk', bike: undefined, by: undefined }); showBays(); } else if (!o.change) p.body.by = undefined;     // walking it all, or riding it all after all
-  S.nav = { o, first: o, c: cumul(o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: Date.now(), reroutes: 0, left: S.stops.slice(), act: 0, due: 0, going: false };
+  S.nav = { o, first: o, c: cumul(o.line), i: 1, m: 0, said: {}, off: 0, offSince: 0, lastReroute: 0, follow: true, started: Date.now(), reroutes: 0, left: realStops(), act: 0, due: 0, going: false };
   const meta = { kind: 'nav', plan: p.id, mode: SET.mode, goal: SET.goal, oneway: SET.oneway, lite: lite(), saver: SAVER.on, a: p.a, b: p.b, to: [S.to.lat, S.to.lon], option: { name: o.name, match: o.match, secs: o.secs, metres: o.metres, line: o.line, steps: o.steps, via: o.via } };
   guideScreen(o); startRecording(meta); keepNav();
   log('go', { option: o.name, secs: o.secs, metres: o.metres });
@@ -1086,18 +1104,26 @@ function camera(p, now_) {
   map.easeTo({ center: [p.lo, p.la], bearing: brg, pitch: SET.d3 && !lite() ? 55 : 0, zoom: ((p.spd || 0) > 7 ? 16.4 : 17) - (S.pip ? 0.8 : 0) - (S.nav && (() => { const t = nextStep(); const g = t.m - S.nav.m; return t.kind !== 'arrive' && g < 150 && g > 10; })() ? 0.6 : 0), duration: lite() ? 0 : 900, offset: [0, innerHeight * (S.pip ? 0.12 : 0.18)] });
 }
 $('recentre').onclick = () => { const n = S.nav; n.follow = true; $('recentre').hidden = true; if (n.pos && n.pos.on && S.me) camera({ ...S.me, lo: n.pos.ll[0], la: n.pos.ll[1], brg: n.pos.brg, snap: true }); else if (S.me) camera(S.me); };
+// the points a route was pulled through that are still ahead, put back among the stops still ahead for a new plan from p. One
+// you've already got round another way (it's no nearer to what follows than you are) is let go
+function onVia(n, keep, p) {
+  const all = keep.map((x) => ({ x, m: ((n.o.stops || [])[n.left.indexOf(x)] || { m: Infinity }).m })); const pulls = (n.o.pulls || []).filter((q) => q.m > n.m + 25).map((q) => ({ x: { lat: q.ll[1], lon: q.ll[0] }, m: q.m, pull: 1 }));
+  const list = [...all, ...pulls].sort((u, v) => u.m - v.m); const end = { x: S.to };
+  while (list.length && list[0].pull) { const next = (list[1] || end).x; if (dist([p.lo, p.la], [next.lon, next.lat]) > dist([list[0].x.lon, list[0].x.lat], [next.lon, next.lat]) + 40) break; list.shift(); }
+  return { via: list.map((q) => [q.x.lat, q.x.lon]), shape: list.map((q) => (q.pull ? 1 : 0)) };
+}
 async function reroute(p) {
   const n = S.nav; n.lastReroute = Date.now(); n.reroutes++; log('reroute', { off: Math.round(project(n.o.line, n.c, [p.lo, p.la], 1, n.o.line.length).d), m: Math.round(n.m), away: !!S.away }); if (n.told !== n.offSince) { n.told = n.offSince; say('Rerouting'); }
   const mine = n.asking = {}; const old = n.o;
   N.send('feedback', `${S.ride ? S.ride.id || S.plan.id : S.plan.id}-off-${n.reroutes}`, JSON.stringify({ plan: S.plan.id, kind: 'left route', at: [p.la, p.lo], m: Math.round(n.m), option: n.o.name }));
   try {
     const keep = n.left.filter((x, i) => ((n.o.stops || [])[i] ? n.o.stops[i].m : Infinity) > n.m + 25);     // stops still ahead
-    let via = keep.map((x) => [x.lat, x.lon]);
+    let { via, shape } = onVia(n, keep, p);
     if (S.plan.body.loop) {     // a round trip: back onto the loop a little way on, and round the rest of it
-      const tot = n.c[n.c.length - 1]; via = [];
+      const tot = n.c[n.c.length - 1]; via = []; shape = undefined;
       for (let k = 1; k <= 4; k++) { const m = n.m + 300 + ((tot - n.m - 300) * k) / 5; if (m < tot - 200) { const j = n.c.findIndex((x) => x >= m); if (j > 0) via.push([n.o.line[j][1], n.o.line[j][0]]); } }
     }
-    const r = await api('/api/plan', { ...onward(S.plan.body), loop: undefined, mins: S.plan.body.loop ? undefined : S.plan.body.mins, a: [p.la, p.lo], via });
+    const r = await api('/api/plan', { ...onward(S.plan.body), loop: undefined, mins: S.plan.body.loop ? undefined : S.plan.body.mins, a: [p.la, p.lo], via, shape });
     if (S.nav !== n || n.o !== old || r.error || !r.options) return;     // ended, or you've asked for another way meanwhile
     if (!n.offSince) { log('reroute not needed'); return; }     // back on the line before it came
     if (S.plan.body.loop) for (const o of r.options) o.steps = o.steps.filter((x) => x.kind !== 'stop');
@@ -1174,7 +1200,7 @@ async function navReplan(left, want, words) {
   const n = S.nav; if (!n || !S.me) { toast('Waiting for your location'); return; }
   say(words); toast(`${words}…`, 2500);
   try {
-    const r = await api('/api/plan', { ...onward(S.plan.body), loop: undefined, mins: S.plan.body.mins, a: [S.me.la, S.me.lo], b: [S.to.lat, S.to.lon], via: left.map((x) => [x.lat, x.lon]) });
+    const r = await api('/api/plan', { ...onward(S.plan.body), loop: undefined, mins: S.plan.body.mins, a: [S.me.la, S.me.lo], b: [S.to.lat, S.to.lon], ...(want === 'fast' || want === 'walk' ? { via: left.map((x) => [x.lat, x.lon]), shape: undefined } : onVia(n, left, S.me)) });
     if (S.nav !== n) return;
     if (r.error || !r.options) { toast(r.error || "Couldn't plan that", 3500); return; }
     nameStops(r.options, left); n.left = left;
@@ -1335,7 +1361,7 @@ const dayTime = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', d
 const nWay = (list) => { const w = list.filter((r) => walkish(r.mode)).length; const c = list.length - w; const n = (k, one, many) => (k ? `${k} ${k === 1 ? one : many}` : ''); return [n(c, 'ride', 'rides'), n(w, 'walk', 'walks')].filter(Boolean).join(', '); };
 const rideBits = (r, rank) => [dayTime(r.t), fmtKm(r.metres), `${fmtMin(r.secs)}${r.secs < 3600 ? ' min' : ''}`, rank.startsWith('Your fastest') ? 'your fastest' : ''].filter(Boolean).join(' · ');
 function rideRow(list, r, from) {
-  const li = el('li'); const b = el('button'); b.type = 'button'; const rank = tripRank(list, r); const w = el('span', 'hit-words'); w.append(el('b', '', rideTitle(r)), el('small', '', rideBits(r, rank)));
+  const li = el('li'); li.dataset.ride = r.id; const b = el('button'); b.type = 'button'; const rank = tripRank(list, r); const w = el('span', 'hit-words'); w.append(el('b', '', rideTitle(r)), el('small', '', rideBits(r, rank)));
   const ic = el('span', 'hit-ico'); ic.append(icon(walkish(r.mode) ? 'outdoors' : 'clock')); b.append(ic, w); b.onclick = () => showRide(r, rank, from); li.append(b); return li;
 }
 async function openRides() {
@@ -1348,19 +1374,20 @@ async function openRides() {
   }
   if (!list.length) u.append(el('li', 'hint', NORIDES));
 }
-const NORIDES = 'No rides yet. Record one with the red button, or go somewhere with Go.';
-function shareGpx(r) { log('tap', { b: 'gpx' }); if (N.shareRide) N.shareRide(r.id); }
+const NORIDES = DESK ? 'No rides here yet. Get them from your phone.' : 'No rides yet. Record one with the red button, or go somewhere with Go.';
+function shareGpx(r) { log('tap', { b: 'gpx' }); if (N.shareRide) N.shareRide(r.id, r); }
 /* a ride on the map, or all of them, with a card at the bottom in place of the dock. `from` puts back what you came from. */
 const lineOf = (r) => ({ type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: r.line } });
 const away = (r) => !r.line.some(inside);
 function boxOf(list) { const here = list.filter((r) => !away(r)); if (here.length) list = here; let w = 180; let s = 90; let e = -180; let n = -90; for (const r of list) for (const [x, y] of r.line) { if (here.length > 1 && !inside([x, y])) continue; w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y); } return [[w, s], [e, n]]; }
+// (on a wide screen the list stays, and the map shows what you pick)
 function viewOn(title, sub, list, from) {
-  for (const id of ['you', 'rides', 'again']) $(id).hidden = true; S.viewing = true; S.viewFrom = from; S.follow = false; $('locate').classList.remove('follow'); document.body.classList.add('viewing');
+  if (!wide()) for (const id of ['you', 'rides', 'again']) $(id).hidden = true; S.viewing = true; S.viewFrom = from; S.follow = false; $('locate').classList.remove('follow'); document.body.classList.add('viewing');
   $('vw-title').textContent = title; $('vw-sub').textContent = sub; $('viewing').hidden = false; streetsVis();
-  map.fitBounds(boxOf(list), { padding: { top: 90, bottom: $('viewing').getBoundingClientRect().height + 60, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 });
+  map.fitBounds(boxOf(list), { padding: wide() ? { top: 60, bottom: 60, left: 60, right: 100 } : { top: 90, bottom: $('viewing').getBoundingClientRect().height + 60, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 });
 }
 function showRide(r, rank, from) {
-  hideRide(); S.viewRide = r; $('vw-tip').hidden = false; setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = false; $('vw-gpx').onclick = () => shareGpx(r); $('viewing').hidden = false; viewSpeed(r);
+  hideRide(); for (const e of document.querySelectorAll('[data-ride]')) e.classList.toggle('picked', e.dataset.ride === r.id); S.viewRide = r; $('vw-tip').hidden = false; setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = false; $('vw-gpx').onclick = () => shareGpx(r); $('viewing').hidden = false; viewSpeed(r);
   viewOn(rideTitle(r), `${rideBits(r, '')}${kmh(r) ? ` · ${kmh(r).toFixed(1)} km/h` : ''}${rank ? `. ${rank}` : ''}`, [r], from); log('ride shown', {});
 }
 function showRides(list, what, from) {
@@ -1371,7 +1398,7 @@ map.on('click', 'rides-hit', (e) => {
   const list = S.allRides; const r = list && e.features[0] && list.find((x) => x.id === e.features[0].properties.id); if (!r) return;
   const [what, from] = [$('vw-sub').textContent.replace(/\. Tap.*/, ''), S.viewFrom]; showRide(r, tripRank(RIDES || list, r), () => showRides(list, what, from));
 });
-function hideRide() { closeMark(); viewSpeed(null); S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
+function hideRide() { for (const e of document.querySelectorAll('.picked')) e.classList.remove('picked'); closeMark(); viewSpeed(null); S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
 function viewBack() { const f = S.viewFrom; hideRide(); if (f) f(); }
 $('vw-x').onclick = viewBack;
 $('rides-open').onclick = openRides;
@@ -1400,7 +1427,7 @@ async function showYou() {
   const all = await rideList(true); const from = () => { $('you').hidden = false; };
   $('you-stats').hidden = !all.length; $('rides-open').hidden = !all.length;
   $('you-rides').replaceChildren(...(all.length ? all.slice(0, 3).map((r) => rideRow(all, r, from)) : [el('li', 'hint', NORIDES)]));
-  showTrips(all);
+  showTrips(all); if (window.showRoutes) showRoutes();
   $('you-places').replaceChildren(...(S.saved.length ? [...S.saved].sort(order).slice(0, 4).map(placeRow) : [el('li', 'hint', 'Home, work and anywhere else you go a lot.')])); $('saved-open').textContent = S.saved.length ? 'See all' : 'Add';
   if (!all.length) return;
   for (const b of $('you-span').children) b.classList.toggle('on', b.dataset.v === SET.span);
@@ -1451,7 +1478,7 @@ function fillMore() {
   $('loop-sub').textContent = `Back where you started · ${{ fixie: 'Bike', ebike: 'E-bike', walk: 'Walking' }[SET.mode]}, ${STYLE[SET.goal].toLowerCase()}`;
 }
 for (const b of $('loop-mins').children) b.onclick = () => {
-  const a = start(); if (!a) { toast('Waiting for your location'); N.ask(); return; }
+  const a = start(); if (!a) { toast(DESK ? 'Set where home is, or let this page know where you are' : 'Waiting for your location'); N.ask(); return; }
   const m = Number(b.dataset.m); log('tap', { b: 'round trip', mins: m }); dockOpen(false);
   S.from = null; S.stops = []; S.to = { name: `Round trip, ${b.textContent}`, kind: 'Loop', lat: a.lat, lon: a.lon, loop: m }; plan();
 };
@@ -1568,7 +1595,7 @@ function offCall(op, args, give) {
   OFF.used = Date.now(); return offWorker().then((w) => new Promise((ok) => { const id = ++OFF.n; OFF.wait[id] = ok; w.postMessage({ id, op, args }, give || []); }));
 }
 let PACK = null;
-async function pack() { if (!PACK) PACK = await (await fetch('/data/pack.json', { cache: 'no-store' })).json(); return PACK; }
+async function pack() { if (!PACK) PACK = await (await fetch(`${DATAPATH}pack.json`, DESK ? {} : { cache: 'no-store' })).json(); return PACK; }
 // the pieces, joined: the worker unzips them (a mixed-up set fails the gzip check rather than giving wrong routes)
 function offLoad(k) {
   if (OFF.loaded[k]) return Promise.resolve(true);
@@ -1578,7 +1605,7 @@ function offLoad(k) {
   OFF.loading[k] = (async () => {
     try {
       const kept = (await pack())[k];
-      const parts = await Promise.all(kept.files.map(async (f) => { const r = await fetch(`/data/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.blob(); }));
+      const parts = await Promise.all(kept.files.map(async (f) => { const r = await fetch(`${DATAPATH}${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.blob(); }));
       const r = await offCall(k === 'route' ? 'loadRoute' : 'loadPlaces', new Blob(parts));
       if (r.out.error) throw new Error(r.out.error);
       OFF.loaded[k] = r.out; log('data loaded', { k, ms: Math.round(performance.now() - t), stamp: r.out.stamp }); return true;
@@ -1677,6 +1704,7 @@ function showCity() {
 function dataNow() { try { return JSON.parse(N.data()); } catch { return { have: false }; } }
 function showData() {
   const d = dataNow(); const t = $('data-text'); const b = $('data-get');
+  if (DESK) { t.textContent = `${REGION.name}, made ${dateOf(d.stamp)}`; b.hidden = true; return; }
   if (d.wifi) { t.textContent = `A newer version${d.size ? ` (${mb(d.size)})` : ''} downloads by itself next time you're on Wi-Fi.`; b.textContent = 'Download now'; }
   else if (d.busy) { t.textContent = d.paused ? `Waiting for a connection${d.size ? `. ${Math.round((100 * d.got) / d.size)}% done` : ''}` : d.size ? `Downloading… ${Math.round((100 * d.got) / Math.max(1, d.size))}% of ${mb(d.size)}` : 'Checking…'; b.textContent = 'Stop'; setTimeout(() => { if (optNow === 'data') showData(); }, 800); }
   else if (d.ready) { t.textContent = `Newer map data is downloaded. It goes on next time maps opens.`; b.textContent = 'Use it now'; }
@@ -1705,7 +1733,7 @@ function welcome() {
 const HELPKEY = 'maps.help';
 function showHelp() { $('help').hidden = false; }
 function closeHelp() { $('help').hidden = true; localStorage.setItem(HELPKEY, '1'); log('basics', { seen: true }); }
-function firstHelp() { if (DATA.have && !localStorage.getItem(HELPKEY) && !S.to && !S.ride && !S.nav && !S.viewing && $('find').hidden) showHelp(); }
+function firstHelp() { if (!DESK && DATA.have && !localStorage.getItem(HELPKEY) && !S.to && !S.ride && !S.nav && !S.viewing && $('find').hidden) showHelp(); }
 $('help-ok').onclick = closeHelp;
 $('help-open').onclick = () => { closeOpt(); $('settings').hidden = true; $('you').hidden = true; showHelp(); };
 /* updates: the app updates itself from the project's releases when you leave it (never during a ride). It needs a one-off permission first. */
@@ -1755,6 +1783,7 @@ let toastT;
 // with `what`, a button on it that does `f`
 function toast(t, ms = 2600, what, f) { const e = $('toast'); e.textContent = t; if (what) { const b = el('button', '', what); b.type = 'button'; b.onclick = () => { e.hidden = true; log('tap', { b: 'toast', what }); f(); }; e.append(b); } e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { e.hidden = true; }, ms); }
 app.back = () => {
+  if (!$('link').hidden) { closeLink(); return true; }
   if (marking) { closeMark(); return true; }
   if (!$('opt').hidden) { closeOpt(); return true; }
   if (!$('place-edit').hidden) { closeEdit(); return true; }
@@ -1780,7 +1809,7 @@ app.back = () => {
 };
 async function boot() {
   const info = JSON.parse(N.info()); S.ver = info.version || 'browser';
-  $('version').textContent = `maps ${S.ver} · ${REGION.name}${DATA.stamp ? `, map data from ${dateOf(DATA.stamp)}` : ''}`;
+  $('version').textContent = `${DESK ? '' : `maps ${S.ver} · `}${REGION.name}${DATA.stamp ? `, map data from ${dateOf(DATA.stamp)}` : ''}`;
   log('boot', { version: S.ver, ms: Date.now() - T0, dark, lite: lite(), saver: SAVER.on, ua: navigator.userAgent.slice(-60) });
   S.saved = applyEdits([]); quick(); welcome();
   if (DATA.have) setTimeout(() => { offLoad('route'); offLoad('places'); }, 1500);     // ready before the first plan or search

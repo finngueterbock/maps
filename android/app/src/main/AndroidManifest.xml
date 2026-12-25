@@ -46,6 +46,19 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="google.navigation" />
             </intent-filter>
+            <!-- codes on the desktop site: straight from the camera, or by way of the site's /go page in a browser -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${webHost}" android:path="/go" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="maps-app" android:host="link" />
+            </intent-filter>
         </activity>
         <service android:name=".RideService" android:exported="false" android:foregroundServiceType="location" />
         <!-- downloads that carry on when you leave the app -->

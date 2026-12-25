@@ -18,6 +18,7 @@ The code in this repo is under the MIT licence ([LICENSE](LICENSE)). It uses, an
 | [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js) 5.24 | BSD 3-Clause |
 | [PMTiles](https://github.com/protomaps/PMTiles) for JavaScript | BSD 3-Clause |
 | [Protomaps basemaps](https://github.com/protomaps/basemaps) (the map style) and [basemaps-assets](https://github.com/protomaps/basemaps-assets) (sprites and font glyphs) | BSD 3-Clause; the assets under the licences listed in that repo |
+| [QR Code Generator](https://github.com/kazuhikoarase/qrcode-generator) for JavaScript | MIT (QR Code is a trademark of DENSO WAVE) |
 | [Noto Sans](https://fonts.google.com/noto) map label fonts | SIL Open Font Licence 1.1 (`fonts/OFL.txt`) |
 | [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk), [Unbounded](https://github.com/googlefonts/unbounded), [Martian Mono](https://github.com/evilmartians/mono) | SIL Open Font Licence 1.1 (the `*-OFL.txt` files in `ui-fonts/`) |
 

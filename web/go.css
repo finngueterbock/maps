@@ -1,0 +1,7 @@
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f0c1d; color: #ece9f7; font: 17px/1.45 system-ui, sans-serif; text-align: center; }
+main { padding: 24px; max-width: 340px; }
+img { border-radius: 20px; image-rendering: pixelated; }
+h1 { font-size: 26px; margin: 18px 0 8px; }
+p { color: #9d97ba; margin: 0 0 20px; }
+.go { display: block; padding: 17px; margin: 0 0 20px; border-radius: 999px; background: #6a43ff; color: #fff; font-weight: 700; text-decoration: none; }
+[hidden] { display: none; }

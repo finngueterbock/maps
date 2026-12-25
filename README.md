@@ -28,6 +28,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - Ride recording, with stats, GPX export, and maps of every ride and street you've been down
 - Trips you repeat, Strava style: your times plotted by date and by when you leave, and your speed along the way against your usual
 - Material You colours from your wallpaper, or pick a theme
+- [Desktop site](docs/desktop.md): your rides on a big screen, and longer routes sent to the phone by QR code. No account
 - Battery saver mode with a black screen, on its own switch or with the phone's
 - Several cities in one app: picked by where you are, or by hand in Settings
 - Updates itself from GitHub releases
@@ -88,6 +89,7 @@ pipeline/         OSM extract -> routing and search data
 web/              UI
 web/offline.js    router and search
 web/theme.js      colour themes
+desktop/          server for the desktop site
 android/          WebView wrapper: GPS, voice, recording, downloads, updates
 tools/            tiles, dev server, signing key
 test/             router and UI tests

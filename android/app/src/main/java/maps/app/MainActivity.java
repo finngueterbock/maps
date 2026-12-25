@@ -142,6 +142,9 @@ public class MainActivity extends Activity implements SensorEventListener {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); if (take(i)) push("open", "{}"); }
     private boolean take(Intent i) {
         if (i == null || !Intent.ACTION_VIEW.equals(i.getAction()) || i.getData() == null) return false;
+        JSONObject code = Link.from(i.getData());
+        if (code != null) { Store.log(this, "app", "scanned a code"); opened = code.toString(); return true; }
+        if ("https".equals(i.getData().getScheme())) return false;
         if ("maps-app".equals(i.getData().getScheme())) {     // a shortcut on the app icon: home, work or a round trip
             String go = i.getData().getLastPathSegment();
             Store.log(this, "app", "shortcut", Store.obj("go", go));
@@ -407,6 +410,9 @@ public class MainActivity extends Activity implements SensorEventListener {
             Store.log(MainActivity.this, "app", "guiding", Store.obj("on", on, "floating", floatMap));
         }
         @JavascriptInterface public void guide(String json) { RideService.guide(json); }
+        /** The desktop site this build goes with ("" for none), and sending it an encrypted snapshot. */
+        @JavascriptInterface public String web() { return BuildConfig.WEB; }
+        @JavascriptInterface public void relay(String id, String b64) { Link.send(MainActivity.this, id, b64, r -> push("relay", r.toString())); }
         @JavascriptInterface public void open(String url) { runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)))); }
     }
 }

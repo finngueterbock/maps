@@ -1,0 +1,22 @@
+// The desktop site on Cloudflare: see docs/desktop.md. For your own fork, change the address, FIRST_CITY and APPS.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "maps-desktop",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "maps.coinmanmafia.org", "custom_domain": true }],
+  // the page's own files don't go through the worker (they're free that way); these do
+  "assets": { "directory": "../web", "binding": "ASSETS", "run_worker_first": ["/region.js", "/data/*", "/relay", "/relay/*", "/.well-known/*"] },
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "maps-data", "jurisdiction": "eu" }],
+  "durable_objects": { "bindings": [{ "name": "SLOT", "class_name": "Slot" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Slot"] }],
+  "ratelimits": [{ "name": "LIMIT", "namespace_id": "7301", "simple": { "limit": 10, "period": 60 } }],
+  "observability": { "enabled": false },
+  "vars": {
+    "FIRST_CITY": "london",
+    // the Android apps whose /go links this site vouches for: id, and the SHA-256 of the key they're signed with
+    "APPS": [{ "id": "io.github.finngueterbock.maps", "certs": ["B2:AE:92:64:21:5F:C8:E2:B0:65:BF:03:FA:CA:C1:DD:E1:81:9E:CA:C5:72:A5:EC:72:22:8D:38:62:47:83:01"] }]
+  }
+}

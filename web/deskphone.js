@@ -1,0 +1,25 @@
+/* The desktop site's stand-in for the phone (window.Native in the app): the same page, on a computer. Your rides are kept in this
+   browser, once you've sent them from your phone (link.js, desk.js); nothing about you goes to the site. There's no riding here,
+   so recording, voice and the rest do nothing. */
+function deskPhone() {
+  const raws = new Map(); let db = null;     // each ride's recording, packed (packRide in link.js)
+  const asked = (r) => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const opened = (async () => {
+    const q = indexedDB.open('maps-desk', 1); q.onupgradeneeded = () => q.result.createObjectStore('rides'); db = await asked(q);
+    const s = db.transaction('rides').objectStore('rides'); const [keys, vals] = await Promise.all([asked(s.getAllKeys()), asked(s.getAll())]); keys.forEach((k, i) => raws.set(String(k), vals[i]));
+  })().catch(() => {});
+  const nothing = {}; for (const k of ['battery', 'listen', 'lite', 'say', 'buzz', 'awake', 'dim', 'bright', 'bars', 'log', 'send', 'shareLog', 'dataGet', 'dataStop', 'dataCheck', 'start', 'guide', 'guiding']) nothing[k] = () => {};
+  return {
+    ...nothing, desk: true, opened,
+    info: () => '{"version":"","recording":false}', perms: () => '{"location":true,"notify":true,"battery":true}', saver: () => false, stop: () => '', reload() { location.reload(); },
+    open(u) { window.open(u, '_blank', 'noopener'); }, data: () => JSON.stringify(window.DEVDATA || { have: false }),
+    city(slug, auto) { for (const [k, v] of [['city', slug], ['cityauto', auto ? 1 : 0]]) document.cookie = `${k}=${v}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`; if (slug !== REGION.slug) location.reload(); },
+    rides: () => JSON.stringify([...raws.keys()]), ride: (id) => JSON.stringify(raws.has(id) ? unpackRide(raws.get(id)) : []),
+    shareRide(id, r) { const pts = raws.has(id) ? unpackRide(raws.get(id)).filter((p) => Number.isFinite(p.la)) : r.line.map(([lo, la]) => ({ lo, la })); saveFile(`ride-${id}.gpx`, gpxOf(pts, id, r && r.mode === 'walk' ? 'walking' : 'cycling')); },
+    // only when asked: the browser puts its own question first
+    ask() { if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => fromPhone('loc', { la: p.coords.latitude, lo: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }), () => toast("This browser won't say where you are"), { timeout: 15000, maximumAge: 60000 }); },
+    // all of your rides, in place of what was here
+    async keep(rides) { await opened; if (!db) throw new Error('no storage'); const t = db.transaction('rides', 'readwrite'); const s = t.objectStore('rides'); s.clear(); for (const [id, r] of Object.entries(rides)) s.put(r, id); await new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }); },
+    async forget() { await opened; if (db) db.close(); await new Promise((ok) => { const r = indexedDB.deleteDatabase('maps-desk'); r.onsuccess = r.onerror = r.onblocked = ok; }); },
+  };
+}

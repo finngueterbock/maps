@@ -63,10 +63,10 @@ function turns(turn) { const t = new Float64Array(256); for (let i = 0; i < 256;
 function crow(to, low) { const { lat: A, lon: O } = RT; const a = A[to]; const o = O[to]; const kx = 0.111195 * Math.cos((a / 1e6) * D2R); return (x) => { const dy = (A[x] - a) * KY; const dx = (O[x] - o) * kx; return Math.sqrt(dy * dy + dx * dx) * low; }; }
 // The cheapest way from junction src to junction dst, by edges (so turns can be charged). `rest(e)` is a guess at what's left
 // after edge e, never too high; without one it's the straight line. The better the guess, the fewer streets it looks at.
-function search(src, dst, cost, turn, rest) {
+function search(src, dst, cost, turn, rest, into = -1) {     // (into: the edge you arrive on, so the first turn counts too)
   const { ptr, v, bo, bi, seen, dist, prev } = RT; const gen = ++RT.gen; HEAP.n = 0; const T = turns(turn); const far = crow(dst, cost.floor * 0.995); const F = HEAP;
   const h = rest || ((e) => far(v[e]));
-  for (let q = ptr[src]; q < ptr[src + 1]; q++) { const c = cost(q); if (c < Infinity) { seen[q] = gen; dist[q] = c; prev[q] = -1; hpush(c + h(q), q); } }
+  for (let q = ptr[src]; q < ptr[src + 1]; q++) { const c = cost(q) + (into >= 0 ? T[(bo[q] - bi[into]) & 255] : 0); if (c < Infinity) { seen[q] = gen; dist[q] = c; prev[q] = -1; hpush(c + h(q), q); } }
   while (F.n) {
     const f = F.f[0]; const e = hpop(); const d = dist[e]; const x = v[e]; if (f > d + h(e) + 1e-9) continue;     // reached more cheaply since
     if (x === dst) { const out = [e]; while (prev[out[out.length - 1]] >= 0) out.push(prev[out[out.length - 1]]); return out.reverse(); }
@@ -232,10 +232,20 @@ function costs(walk, dark, climbW, ebike) {
   const w = (f, g) => { g.floor = f.floor; return g; };     // marks only ever add, so the floors still hold
   return { ...all, base: w(base, (e) => withMark(e, base(e))), fast: w(fast, (e) => fast(e) + r.slow[e] / eb[0]) };     // (a slow zone does take longer)
 }
+// from one pulled point to the next: the best way, unless they're either end of one street and the best way goes well round it (a
+// tunnel you'd sooner not ride, say). Putting a point at both ends of it means that street
+function leg(a, b, cost, turn, into) {
+  const r = RT; const p = search(a, b, cost, turn, null, into); let one = -1; for (let e = r.ptr[a]; e < r.ptr[a + 1]; e++) if (r.v[e] === b && cost(e) < Infinity && (one < 0 || r.len[r.shape[e]] < r.len[r.shape[one]])) one = e;
+  if (one < 0 || (p.length === 1 && p[0] === one)) return p; return !p.length || p.reduce((s, e) => s + r.len[r.shape[e]], 0) > 1.4 * r.len[r.shape[one]] + 40 ? [one] : p;
+}
+// where along a way its pulled points are: { m, ll }
+function pullsOn(p, mid) { const r = RT; const out = []; let m = 0; let i = 0; for (const e of p) { m += r.len[r.shape[e]]; if (i < mid.length && r.v[e] === mid[i]) { out.push({ m: Math.round(m), ll: [lon(mid[i]), lat(mid[i])] }); i++; } } return out; }
 function plan1(a, b, o) {
   const r = RT; const walk = o.mode === 'walk'; const bit = walk ? 2 : 1; const sa = snap(a[0], a[1], bit); const sb = snap(b[0], b[1], bit);
   if (sa.node < 0 || sb.node < 0 || Math.max(sa.metres, sb.metres) > 600) return { error: `That is outside ${r.head.region || 'the area this map covers'}, where this map stops.` };
-  if (sa.node === sb.node) return { error: 'Those two places are almost the same spot.' };
+  // points the route's been pulled through: junctions on the way, not stops, so it's one route with its turns
+  const mid = (o.through || []).map((x) => snap(x[0], x[1], bit)).filter((x) => x.node >= 0 && x.metres <= 600).map((x) => x.node).filter((n, i, l) => n !== (i ? l[i - 1] : sa.node)); if (mid.length && mid[mid.length - 1] === sb.node) mid.pop();
+  if (sa.node === sb.node && !mid.length) return { error: 'Those two places are almost the same spot.' };
   const dark = o.light === 'dark' ? true : o.light === 'light' ? false : isDark(); const climbW = o.hills === 'avoid' ? (walk ? 5 : 10) : 0;
   const { base, fast, short, turn, quickTurn } = costs(walk, dark, climbW, o.bike === 'ebike' && !walk);
   const got = []; const took = (p) => describe(p, walk, o.bike === 'ebike', dark).secs; const long = (p) => p.reduce((s, e) => s + r.len[r.shape[e]], 0);
@@ -254,11 +264,13 @@ function plan1(a, b, o) {
     }
     got.push({ p, name, q, s });
   };
-  const main = searchBack(sa.node, sb.node, base, turn); if (!main.p.length) return { error: "Couldn't find a way between those two places." };
+  // the cheapest way through them all, leg by leg, each setting off the way the last one came in
+  const way = (cost, t) => { const ns = [sa.node, ...mid, sb.node]; const out = []; for (let i = 1; i < ns.length; i++) { const p = leg(ns[i - 1], ns[i], cost, t, out.length ? out[out.length - 1] : -1); if (!p.length) return []; for (const e of p) out.push(e); } return out; };
+  const main = mid.length ? { p: way(base, turn) } : searchBack(sa.node, sb.node, base, turn); if (!main.p.length) return { error: "Couldn't find a way between those two places." };
   if (o.one) {     // just the best way, for trying out places to change from riding to walking
     const s = steps(main.p); return { dark, mode: walk ? 'walk' : 'cycle', bike: walk ? null : o.bike || 'fixie', offline: true, options: [{ ...describe(main.p, walk, o.bike === 'ebike', dark), name: walk ? 'Best walk' : 'Best for you', match: 100, line: s.line, steps: s.steps, prof: profile(main.p) }] };
   }
-  const quick = search(sa.node, sb.node, fast, quickTurn); if (!quick.length) return { error: "Couldn't find a way between those two places." };
+  const quick = mid.length ? way(fast, quickTurn) : search(sa.node, sb.node, fast, quickTurn); if (!quick.length) return { error: "Couldn't find a way between those two places." };
   const tq = secsOf(quick, walk);
   // new streets, green ones or away from busy roads: lean towards them as far as the time allows (the minutes from the page, else a share longer)
   if (['new', 'parks', 'quiet'].includes(o.goal)) {
@@ -269,19 +281,19 @@ function plan1(a, b, o) {
     for (let z = 0; z < 5; z++) {
       const m = z === 0 ? hi : (lo + hi) / 2; const lean = (e) => base(e) * (good(e) ? 1 - m * (calm ? 0.2 : 1) : 1 + m * (calm ? 12 : 5)); lean.floor = base.floor * (1 - m * (calm ? 0.2 : 1));
       // what's left at a lean of m is never less than in between what's left with no lean and with the most, in proportion
-      const k = m / 0.97; if (z === 0 && !calm) most = searchBack(sa.node, sb.node, lean, turn, 1);
-      const p = most && z === 0 ? most.p : search(sa.node, sb.node, lean, turn, calm ? (e) => main.rest(e) * (1 - m * 0.2) : (e) => main.rest(e) * (1 - k) + most.rest(e) * k); if (!p.length) break; const t = secsOf(p, walk);
+      const k = m / 0.97; if (z === 0 && !calm && !mid.length) most = searchBack(sa.node, sb.node, lean, turn, 1);
+      const p = mid.length ? way(lean, turn) : most && z === 0 ? most.p : search(sa.node, sb.node, lean, turn, calm ? (e) => main.rest(e) * (1 - m * 0.2) : (e) => main.rest(e) * (1 - k) + most.rest(e) * k); if (!p.length) break; const t = secsOf(p, walk);
       if (t <= lim) { let sc = 0; for (const e of p) if (calm ? !good(e) : good(e)) sc += (calm ? -1 : 1) * r.len[r.shape[e]]; if (!best || sc > best[0]) best = [sc, p]; lo = m; if (z === 0) break; } else hi = m;
     }
     if (best) add(best[1], o.goal === 'new' ? 'Most new streets' : calm ? 'Quietest' : 'Most park');
   }
   add(main.p, walk ? 'Best walk' : 'Best for you');
   add(quick, 'Fastest');
-  add(search(sa.node, sb.node, short, [1, 1, 1]), 'Shortest');
+  add(mid.length ? way(short, [1, 1, 1]) : search(sa.node, sb.node, short, [1, 1, 1]), 'Shortest');
   // another way or two: the streets already used cost a little more each time round
   const mul = r.mul; const touched = [];
   const other = (e) => base(e) * mul[e]; other.floor = base.floor;
-  for (let k = 0; k < 4 && got.length < 5; k++) {
+  for (let k = 0; k < 4 && got.length < 5 && !mid.length; k++) {     // (you've said which way you want, if you've pulled it)
     for (const g of got) for (const e of g.p) { if (mul[e] === 1) touched.push(e); mul[e] *= 1.18; }
     const p = search(sa.node, sb.node, other, turn, main.rest);
     if (p.length && secsOf(p, walk) <= Math.max(tq * 1.45, tq + 240)) add(p, 'Another way');
@@ -289,15 +301,17 @@ function plan1(a, b, o) {
   for (const e of touched) mul[e] = 1;
   const tcost = (p) => { let c = 0; for (const e of p) c += base(e); for (let i = 1; i < p.length; i++) { const a = ((deg(r.bo[p[i]]) - deg(r.bi[p[i - 1]]) + 540) % 360) - 180; c += Math.abs(a) > 150 ? turn[2] : a > 50 ? turn[1] : a < -50 ? turn[0] : 0; } return c; };
   const c0 = Math.min(...got.map((g) => tcost(g.p)));
-  const options = got.map((g) => { const d = describe(g.p, walk, o.bike === 'ebike', dark); const { s } = g; return { ...d, name: g.name, match: Math.round((100 * c0) / tcost(g.p)), line: s.line, steps: s.steps, prof: profile(g.p) }; });
+  const options = got.map((g) => { const d = describe(g.p, walk, o.bike === 'ebike', dark); const { s } = g; return { ...d, name: g.name, match: Math.round((100 * c0) / tcost(g.p)), line: s.line, steps: s.steps, prof: profile(g.p), ...(mid.length ? { pulls: pullsOn(g.p, mid) } : {}) }; });
   return { dark, mode: walk ? 'walk' : 'cycle', bike: walk ? null : o.bike || 'fixie', options, offline: true };
 }
 // stops: each leg on its own, then joined option by option
 function plan(o) {
-  if (o.by && o.bike === 'ebike' && o.mode !== 'walk') return planBy(o);
-  const pts = [o.a, ...(o.via || []), o.b]; if (pts.length === 2) return plan1(o.a, o.b, o);
+  const via = o.via || []; const real = via.filter((_, i) => !(o.shape || [])[i]);
+  if (o.by && o.bike === 'ebike' && o.mode !== 'walk') return planBy({ ...o, via: real.length ? real : undefined });
+  const pts = [o.a, ...real, o.b]; const pulled = [[]]; via.forEach((x, i) => { if ((o.shape || [])[i]) pulled[pulled.length - 1].push(x); else pulled.push([]); });     // the points it's been pulled through, by leg
+  if (pts.length === 2) return plan1(o.a, o.b, { ...o, through: pulled[0] });
   const legs = []; const where = (k, n) => (k === 0 ? 'the start' : k === n ? 'the end' : `stop ${k}`);
-  for (let k = 0; k < pts.length - 1; k++) { const r = plan1(pts[k], pts[k + 1], o); if (r.error) return { error: `From ${where(k, pts.length - 1)} to ${where(k + 1, pts.length - 1)}: ${r.error[0].toLowerCase()}${r.error.slice(1)}` }; legs.push(r); }
+  for (let k = 0; k < pts.length - 1; k++) { const r = plan1(pts[k], pts[k + 1], { ...o, through: pulled[k] }); if (r.error) return { error: `From ${where(k, pts.length - 1)} to ${where(k + 1, pts.length - 1)}: ${r.error[0].toLowerCase()}${r.error.slice(1)}` }; legs.push(r); }
   const out = []; const seen = new Set();
   legs[0].options.forEach((op, j) => {
     const nth = legs[0].options.slice(0, j).filter((x) => x.name === op.name).length; const pick = [j];
@@ -310,14 +324,49 @@ function join(os) {
   const tot = os.reduce((s, x) => s + x.metres, 0) || 1; const o = {};
   for (const k of ['metres', 'secs', 'climb', 'push', 'against', 'new', 'slow', 'unlit', 'lights']) o[k] = os.reduce((s, x) => s + (x[k] || 0), 0);
   for (const k of ['lanes', 'quiet', 'busy', 'park', 'match']) o[k] = Math.round(os.reduce((s, x) => s + (x[k] || 0) * x.metres, 0) / tot);
-  o.name = os[0].name; o.via = [...new Set(os.flatMap((x) => x.via))]; o.routes = []; o.line = []; o.steps = []; o.prof = []; o.stops = []; o.offline = true; let off = 0;
+  o.name = os[0].name; o.via = [...new Set(os.flatMap((x) => x.via))]; o.routes = []; o.line = []; o.steps = []; o.prof = []; o.stops = []; o.pulls = []; o.offline = true; let off = 0;
   os.forEach((x, k) => {
     const last = k === os.length - 1; const l0 = x.line[0]; const lp = o.line[o.line.length - 1];
     o.line.push(...(lp && l0[0] === lp[0] && l0[1] === lp[1] ? x.line.slice(1) : x.line));
     for (const s0 of x.steps) { const s = { ...s0, m: s0.m + off }; if (s.kind === 'arrive' && !last) { Object.assign(s, { kind: 'stop', stop: k, onto: `stop ${k + 1}`, text: `Stop ${k + 1}` }); delete s.then; o.stops.push({ m: s.m, ll: s.ll }); } o.steps.push(s); }
-    o.prof.push(...x.prof.map(([m, h]) => [m + off, h])); off += x.metres;
+    o.pulls.push(...(x.pulls || []).map((q) => ({ ...q, m: q.m + off }))); o.prof.push(...x.prof.map(([m, h]) => [m + off, h])); off += x.metres;
   });
   return o;
+}
+
+/* ---------- follow a line drawn somewhere else (a GPX file): the few junctions to pull a route through so it goes the same way ---------- */
+const FOLLOW = 30;      // metres off the line that still count as on it
+const FOLLOWMAX = 100;  // points at most
+function followLine(o) {
+  const r = RT; const walk = o.mode === 'walk'; const bit = walk ? 2 : 1; const L0 = o.line; if (!L0 || L0.length < 2) return { error: "There's no route in that." };
+  const at = [0]; for (let i = 1; i < L0.length; i++) at.push(at[i - 1] + Math.hypot((L0[i][1] - L0[i - 1][1]) * 111195, (L0[i][0] - L0[i - 1][0]) * KX * 1e6)); const all = at[at.length - 1]; if (all < 100) return { error: 'That route is too short.' };
+  const Q = []; for (let m = 0, i = 1; m <= all; m += 25) { while (i < at.length - 1 && at[i] < m) i++; const f = (m - at[i - 1]) / Math.max(at[i] - at[i - 1], 1e-9); const lo = L0[i - 1][0] + (L0[i][0] - L0[i - 1][0]) * f; const la = L0[i - 1][1] + (L0[i][1] - L0[i - 1][1]) * f; const s = snap(la, lo, bit); Q.push({ la, lo, m, node: s.node, off: s.metres }); }
+  for (let i = 1; i < L0.length - 1; i++) { const [lo, la] = L0[i]; const s = snap(la, lo, bit); if (s.metres < 1.5) Q.push({ la, lo, m: at[i], node: s.node, off: s.metres }); } Q.sort((x, y) => x.m - y.m);     // a line made here has the junctions themselves in it
+  const out = Q.filter((q) => q.node < 0 || q.off > 400).length / Q.length; if (out > 0.03) return { error: out > 0.9 ? `That route isn't in ${r.head.region || 'this city'}.` : `${Math.round(out * 100) || 1}% of that route is outside ${r.head.region || 'this city'}, where this map stops.`, outside: out };
+  const { base, turn } = costs(walk, isDark(), 0, o.bike === 'ebike' && !walk); const xy = (la, lo) => [la * 111195, lo * KX * 1e6];
+  // how far a point is from a line, looking only at the bits near it
+  const field = (line) => { const s = 60; const g = new Map(); const P = line.map(([lo, la]) => xy(la, lo)); for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]]; const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 30)); for (let k = 0; k <= n; k++) { const c = `${Math.floor((a[0] + ((b[0] - a[0]) * k) / n) / s)},${Math.floor((a[1] + ((b[1] - a[1]) * k) / n) / s)}`; let l = g.get(c); if (!l) g.set(c, (l = new Set())); l.add(i); } }
+    return ([x, y]) => { let best = 120; const ci = Math.floor(x / s); const cj = Math.floor(y / s); for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) for (const i of g.get(`${ci + di},${cj + dj}`) || []) { const [a, b] = [P[i - 1], P[i]]; const dx = b[0] - a[0]; const dy = b[1] - a[1]; const l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l)) : 0; const d = Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y); if (d < best) best = d; } return best; }; };
+  // is the best way from one point on it to another the line itself? { ok, into: the edge it gets there on }
+  const goes = (i, j, into) => {
+    if (Q[i].node === Q[j].node) return { ok: Q[j].m - Q[i].m < 150, into }; const p = leg(Q[i].node, Q[j].node, base, turn, into); if (!p.length) return { ok: false, into: -1 };
+    const end = p[p.length - 1]; const line = steps(p).line; const f = field(line); for (let q = i; q <= j; q++) if (f(xy(Q[q].la, Q[q].lo)) > FOLLOW) return { ok: false, into: end };
+    const g = field(Q.slice(i, j + 1).map((q) => [q.lo, q.la])); for (const x of samp(line, 25)) if (g(x) > FOLLOW * 1.5) return { ok: false, into: end };     // and the other way round: it may wander off and come back
+    return { ok: true, into: end };
+  };
+  // along it from the start, each point as far on as the best way still follows it: so there are as few as can be
+  const C = []; for (let q = 1; q < Q.length - 1; q++) if (Q[q].node >= 0 && Q[q].off <= 15 && Q[q].node !== (C.length ? Q[C[C.length - 1]].node : Q[0].node)) C.push(q); const Z = Q.length - 1; C.push(Z);
+  const through = []; let bad = 0; let i = goes(0, Z, -1).ok ? Z : 0; let into = -1; let c = 0;
+  while (i < Z) {
+    if (through.length >= FOLLOWMAX) { bad += all - Q[i].m; break; }
+    let good = -1; let best = null; let lo = c; let step = 8; let hi = C.length;
+    while (lo < C.length) { const r = goes(i, C[lo], into); if (!r.ok) { hi = lo; break; } good = lo; best = r; lo += step; step *= 2; } let l = good + 1; if (good < 0) l = c;
+    while (l < hi) { const m = (l + hi) >> 1; const r = goes(i, C[m], into); if (r.ok) { good = m; best = r; l = m + 1; } else hi = m; }
+    for (let q = c; good < 0 && q < C.length && Q[C[q]].m - Q[i].m < 4000; q++) { const r = goes(i, C[q], into); if (r.ok) { good = q; best = r; } }     // the next few may be on streets that only cross it (over a tunnel, under a bridge): the first past them that's on the way
+    if (good < 0) { good = c; best = goes(i, C[c], into); bad += Q[C[c]].m - Q[i].m; }     // no street there: on to the next place there is one
+    const k = C[good]; if (k === Z) break; through.push([k, lat(Q[k].node), lon(Q[k].node)]); i = k; into = best.into; c = good + 1;
+  }
+  return { a: [Q[0].la, Q[0].lo], b: [Q[Q.length - 1].la, Q[Q.length - 1].lo], through: through.map((x) => [x[1], x[2]]), at: through.map((x) => Q[x[0]].m), on: 1 - bad / all, metres: Math.round(all) };
 }
 
 /* ---------- ride a hire e-bike, then walk as much of the way as still gets you there on time ---------- */
@@ -717,6 +766,7 @@ onmessage = async (m) => {
     if (op === 'loadRoute') { RT = null; out = loadRoute(await raw()); }
     else if (op === 'loadPlaces') { PL = null; out = loadPlaces(await raw()); }
     else if (op === 'plan' || op === 'loop') { if (RT) useMarks(args); out = !RT ? { error: 'no route pack' } : op === 'plan' ? plan(args) : loop(args); }
+    else if (op === 'follow') { if (RT) useMarks({}); out = RT ? followLine(args) : { error: 'no route pack' }; }
     else if (op === 'street') out = RT ? streetAt(args[0], args[1]) : { error: 'no route pack' };
     else if (op === 'learn') { if (RT) useMarks({}); out = RT ? learnFrom(args) : { error: 'no route pack' }; if (out.undo) out.all = learntOut(); }
     else if (op === 'unlearn') out = RT && unlearn(args) ? learntOut() : { error: 'nothing to forget' };

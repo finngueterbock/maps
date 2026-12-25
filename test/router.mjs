@@ -117,4 +117,20 @@ r = await call('plan', { a, b, mode: 'cycle', goal: 'new', mins: 10 }); check(r.
   r = await call('plan', { a, b, mode: 'cycle' }); check(r.out.options[0].secs === plan.secs && r.out.options[0].metres === plan.metres, 'and gone again: the same plan as before');
 }
 r = await call('plan', { a: [0, 0], b, mode: 'cycle' }); check(!!r.out.error, `outside the map: "${r.out.error}"`);
+// a route pulled through a point on another way: goes there, keeps its turns, and doesn't call it a stop
+{
+  await call('learnt', null); const os = (await call('plan', { a, b, mode: 'cycle' })).out.options; const alt = os[os.length - 1]; const mid = alt.line[alt.line.length >> 1]; const via = [[mid[1], mid[0]]];
+  const o = (await call('plan', { a, b, via, shape: [1], mode: 'cycle' })).out; const x = o.options && o.options[0]; const hyp = (p, q) => Math.hypot((p[0] - q[0]) * 111195 * Math.cos((q[1] * Math.PI) / 180), (p[1] - q[1]) * 111195);
+  check(x && x.pulls.length === 1 && !x.steps.some((s) => s.kind === 'stop') && x.line.some((q) => hyp(q, x.pulls[0].ll) < 2) && hyp(x.pulls[0].ll, mid) < 120, `pulled through a point: ${x ? `${(x.metres / 1000).toFixed(1)} km, ${x.steps.length} steps, ${o.options.map((y) => y.name).join(' | ')}` : o.error}`);
+  const two = (await call('plan', { a, b, via: [via[0], [(a[0] + b[0]) / 2 + 0.003, (a[1] + b[1]) / 2]], shape: [1, 0], mode: 'cycle' })).out.options[0]; check(two.pulls.length === 1 && two.stops.length === 1 && two.pulls[0].m < two.stops[0].m, 'and with a stop after it: one of each, in order');
+  // each way it offers, drawn and handed back as a line from somewhere else, comes out as the same route
+  const off = (l, m) => { const c = Math.cos((a[0] * Math.PI) / 180) * 111195; let far = 0; let n = 0; for (const u of l) { let d = Infinity; for (let i = 1; i < m.length; i++) { const [p, q] = [m[i - 1], m[i]]; const ax = (q[0] - p[0]) * c; const ay = (q[1] - p[1]) * 111195; const bx = (u[0] - p[0]) * c; const by = (u[1] - p[1]) * 111195; const L = ax * ax + ay * ay; const t = L ? Math.max(0, Math.min(1, (bx * ax + by * ay) / L)) : 0; d = Math.min(d, Math.hypot(bx - ax * t, by - ay * t)); } if (d > 45) n++; far = Math.max(far, d); } return [Math.round(far), n / l.length]; };
+  const loops = (await call('loop', { a, mins: 90, mode: 'cycle' })).out.options; let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+  for (const [what, l] of [...os.slice(0, 5).map((y) => [y.name, y.line]), ...loops.map((y) => [`round trip: ${y.name}`, y.line]), ['Best for you, with GPS wobble', os[0].line.map(([x_, y_]) => [x_ + rnd() * 1.2e-4, y_ + rnd() * 1e-4])]]) {
+    const f = (await call('follow', { line: l, mode: 'cycle' })); const g = f.out; if (g.error) { check(false, `follow ${what}: ${g.error}`); continue; }
+    const r2 = (await call('plan', { a: g.a, b: g.b, via: g.through, shape: g.through.map(() => 1), mode: 'cycle' })).out; const y = r2.options && r2.options[0]; const [far, share] = y ? off(y.line, l) : [0, 1]; const [, back] = y ? off(l, y.line) : [0, 1];
+    check(y && share < 0.04 && back < 0.04, `follow "${what}": ${g.through.length} points, ${f.ms} ms, ${y ? `${Math.round(100 * share)}% and ${Math.round(100 * back)}% apart, ${far} m at most` : r2.error}`);
+  }
+  check(!!(await call('follow', { line: [[0, 0], [0.01, 0.01]], mode: 'cycle' })).out.error, 'a line from another part of the world: says so');
+}
 console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

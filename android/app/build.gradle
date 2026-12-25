@@ -4,6 +4,7 @@ plugins { id 'com.android.application' }
 def env = { k, d = '' -> System.getenv(k) ?: d }
 def repo = env('MAPS_REPO')                                   // owner/name on GitHub: where the data and updates come from
 def dataUrl = env('MAPS_DATA_URL', repo ? "https://github.com/${repo}/releases/latest/download/" : '')
+def web = env('MAPS_WEB').replaceAll('/+$', '')                // the desktop site, https://..., if there is one (docs/desktop.md)
 android {
     namespace 'maps.app'
     compileSdk 36
@@ -16,7 +17,8 @@ android {
         versionName 'build ' + env('MAPS_VERSION', '1')
         buildConfigField 'String', 'DATA_URL', '"' + dataUrl + '"'
         buildConfigField 'String', 'REPO', '"' + repo + '"'
-        manifestPlaceholders = [shareAuthority: env('MAPS_APP_ID', 'local.maps.app') + '.share']
+        buildConfigField 'String', 'WEB', '"' + web + '"'
+        manifestPlaceholders = [shareAuthority: env('MAPS_APP_ID', 'local.maps.app') + '.share', webHost: web ? new URI(web).host : 'none.invalid']
     }
     buildFeatures { buildConfig true }
     signingConfigs {
@@ -39,7 +41,7 @@ android {
 }
 // the page goes in the app: web/ at the top of the repo, copied into the assets at build time
 tasks.register('copyWeb', Copy) {
-    from(rootProject.file('../web')) { exclude 'region.js' }
+    from(rootProject.file('../web')) { exclude 'region.js', '_headers', 'go.*' }
     into layout.buildDirectory.dir('generated/web/web')
 }
 // the cities the app offers: the ones built in out/data (a folder each), or if there are none, the ones in regions/
