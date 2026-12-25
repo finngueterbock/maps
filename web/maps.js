@@ -337,6 +337,7 @@ function moved(p) {
   if (S.nav) navStep(p);
   else if (S.follow) map.easeTo({ center: [p.lo, p.la], duration: 600 });
   if (S.ride) recTick();
+  if (S.waiting) { const w = S.waiting; S.waiting = null; $('toast').hidden = true; if (w === S.to && !S.from) { closeFind(); plan(); } }
   if (window.suggestMoved) suggestMoved();
 }
 // lite turned on or off (by hand or by battery saver): GPS rate, the black map and the screen
@@ -375,7 +376,7 @@ window.fromPhone = (what, d) => {
   else if (what === 'away') { S.away = !!d.on; if (!S.away && S.nav && S.me && S.nav.follow) camera(S.me, true); }     // off the screen altogether, not in the floating window
 };
 $('locate').onclick = () => {
-  if (!S.me) { N.ask(); toast('Finding you…'); return; }
+  if (!S.me) { toast('Finding you…', DESK ? 15000 : 2600); N.ask(); return; }
   S.follow = !S.follow; $('locate').classList.toggle('follow', S.follow);
   if (S.follow) map.easeTo({ center: [S.me.lo, S.me.la], zoom: Math.max(map.getZoom(), 15.5), duration: 700 });
   if (S.nav) { S.nav.follow = true; $('recentre').hidden = true; }
@@ -504,6 +505,7 @@ function pick(p) {
   log('pick place', { field: S.field, kind: p.kind, name: p.kind === 'Saved' || p.kind === 'Me' ? p.kind : p.name });
   if (S.field === 'stop') { if (p.kind !== 'Me') { S.stops[S.stopAt] = p; recent.add(p); } closeFind(); plan(); return; }
   if (S.field === 'from') S.from = p.kind === 'Me' ? null : p; else { S.to = p; }
+  if (DESK && p.kind === 'Me' && S.field === 'from' && !S.me && S.to) { closeFind(); planFromMe(); return; }
   noPulls(); S.want = null;     // somewhere else: the points it was pulled through were on the old way
   recent.add(p);
   if (S.field === 'from' && !S.to) { S.field = 'to'; $('to').focus(); hits(handy(), true); $('from').value = p.kind === 'Me' ? '' : p.name; return; }
@@ -702,11 +704,22 @@ function start() { return S.from || (S.me ? { name: 'My location', kind: 'Me', l
 // your stops; among them S.stops may have points the route's been pulled through (`shape`), which nobody stops at
 const realStops = () => S.stops.filter((p) => !p.shape);
 const noPulls = () => { S.stops = realStops(); };
+// on a computer: ask where it is, and plan once it says. If it won't, pick a start
+// (a browser's own question left unanswered never times out, so it's said here; answer it later and it still plans)
+function planFromMe() {
+  const w = S.waiting = S.to; toast('Finding where you are…', 15000); N.ask();
+  setTimeout(() => { if (w && S.waiting === w && S.to === w && !S.from && $('find').hidden) { toast('Still no location. Allow it in the browser, or pick a start', 6000); openFind('from'); } }, 15000);
+}
+function noPlace(blocked) {
+  const w = S.waiting; S.waiting = null; const why = blocked ? 'This browser is blocking your location' : "Couldn't find where you are"; log('no location', { blocked });
+  if (w && w === S.to && !S.from) { toast(`${why}. Pick a start`, 6000); openFind('from'); } else toast(why, 4000);
+}
 async function plan() {
   if (S.viewing) hideRide();
   const a = start(); const b = S.to;
   if (!b) return;
   if (!a) { toast(DESK ? 'Where from?' : 'Waiting for your location… or pick a start'); if (!DESK) N.ask(); openFind('from'); return; }
+  S.waiting = null; if (b.loop && !Number.isFinite(b.lat)) { b.lat = a.lat; b.lon = a.lon; }
   S.fitted = false; document.body.classList.add('planning'); streetsFade(true); $('sheet').hidden = false; setSheet(false);
   showTrip(a, b);
   for (const x of $('modes').children) x.classList.toggle('on', x.dataset.mode === SET.mode);
@@ -1496,9 +1509,10 @@ function fillMore() {
   $('sug-list').replaceChildren(...l.map((p) => { const li = el('li'); const b = el('button'); b.type = 'button'; const i = el('span', 'hit-ico saved'); i.append(icon(CAT_IC[p.cat] || 'star')); const w = el('span', 'hit-words'); w.append(el('b', '', p.name), el('small', '', `${p.why} · ${fmtKm(p.metres)}`)); b.append(i, w); b.onclick = () => { log('tap', { b: 'usually' }); dockOpen(false); S.from = null; S.stops = []; S.to = { name: p.name, kind: 'Saved', cat: p.cat, lat: p.lat, lon: p.lon }; plan(); }; li.append(b); return li; }));
 }
 for (const b of $('loop-mins').children) b.onclick = () => {
-  const a = start(); if (!a) { toast(DESK ? 'Set where home is, or let this page know where you are' : 'Waiting for your location'); N.ask(); return; }
+  const a = start(); if (!a && !DESK) { toast('Waiting for your location'); N.ask(); return; }
   const m = Number(b.dataset.m); log('tap', { b: 'round trip', mins: m }); dockOpen(false);
-  S.from = null; S.stops = []; S.to = { name: `Round trip, ${b.textContent}`, kind: 'Loop', lat: a.lat, lon: a.lon, loop: m }; plan();
+  if (!DESK) S.from = null; S.stops = []; S.to = { name: `Round trip, ${b.textContent}`, kind: 'Loop', lat: a ? a.lat : undefined, lon: a ? a.lon : undefined, loop: m };
+  if (a) plan(); else planFromMe();
 };
 $('more-places').onclick = () => { dockOpen(false); openPlaces(); };
 $('dock-grip').onclick = () => dockOpen(!dockIsOpen());

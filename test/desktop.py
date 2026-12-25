@@ -139,6 +139,17 @@ def main():
         d.evaluate("$('desk-forget').click()")
         with d.expect_navigation(): d.click('#link-ok')
         up(d); check('remove everything: gone', d.evaluate("rideList(true).then(l => l.length)") == 0 and d.evaluate('JSON.parse(N.rides()).length') == 0 and d.evaluate('S.saved.length') == 0)
+        # a round trip from here, before it knows where here is
+        spot = d.evaluate('({ latitude: REGION.centre[1], longitude: REGION.centre[0] })'); fake = "(() => { window.tries = []; Geolocation.prototype.getCurrentPosition = (ok, no, o) => { tries.push(o); (%s)(ok, no, o); }; })()"; ok = f"ok({{ coords: {{ ...{json.dumps(spot)}, accuracy: 40 }} }})"
+        def fresh(js, press="document.querySelector('#loop-mins [data-m=\"45\"]').click()"):
+            g = page(DESK, viewport={'width': 1440, 'height': 900}); g.add_init_script(fake % js); g.goto(DESK); up(g); g.evaluate(press); return g
+        g = fresh('(ok) => setTimeout(() => ' + ok + ', 1500)'); check('a slow location: it says so', 'Finding where you are' in g.inner_text('#toast')); until(g, 'S.res'); check('and the round trip plans by itself', g.evaluate('S.plan.body.mins') == 45 and g.evaluate("$('toast').hidden") and g.evaluate("Number.isFinite(S.to.lat)")); g.context.close()
+        g = fresh('(ok, no, o) => o.maximumAge === Infinity ? ' + ok + ' : no({ code: 3 })'); until(g, 'S.res'); check('no fix in time: the last place it knew', g.evaluate('tries.length') == 2); g.context.close()
+        g = fresh('(ok) => { window.late = () => ' + ok + '; }'); g.wait_for_timeout(15600); check("the browser's question left unanswered: says so", 'Still no location' in g.inner_text('#toast') and g.is_visible('#find')); g.evaluate('late()'); until(g, 'S.res'); check('answered after all: it plans', g.evaluate("$('find').hidden")); g.context.close()
+        for js, says, n in (('(ok, no) => no({ code: 3 })', "Couldn't find where you are", 2), ('(ok, no) => no({ code: 1 })', 'This browser is blocking your location', 1)):
+            g = fresh(js); g.wait_for_timeout(400); check(f'{says}: asks for a start', says in g.inner_text('#toast') and g.is_visible('#find') and g.evaluate('S.field') == 'from' and g.evaluate('tries.length') == n, g.inner_text('#toast')); shot(g, f'desk-nowhere-{n}')
+            g.evaluate("pick({ name: 'A corner', kind: 'Pin', lat: REGION.centre[1], lon: REGION.centre[0] })"); until(g, 'S.res'); check('and goes round from there', g.evaluate('S.plan.body.mins') == 45 and g.evaluate('S.plan.a.name') == 'A corner')
+            g.evaluate("document.querySelector('#loop-mins [data-m=\"60\"]').click()"); until(g, 'S.res && S.plan.body.mins === 60'); check('another length, same start', g.evaluate('S.plan.a.name') == 'A corner'); g.context.close()
         for w, h, name in [(1024, 700, 'small'), (420, 860, 'narrow'), (1920, 1080, 'big')]: d.set_viewport_size({'width': w, 'height': h}); d.wait_for_timeout(600); shot(d, f'desk-{name}')
         check('no errors, and nothing from anywhere else', not errs, errs[:6]); b.close()
     print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)

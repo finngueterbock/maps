@@ -161,7 +161,11 @@ def walks_and_marks(p):
     a.E("byAt = Date.now(); navMore(true)"); a.w(400); check('Walk now, in place of Fastest and Best', a.vis('nm-walk') and not a.vis('nm-fast')); a.shot('walk-pane'); a.E("navMore(false); byAt = Date.now() + 9e9")
     a.E(f"ride({m} - 100)"); check('still riding just before the spot', a.E("!S.nav.onfoot")); a.E(f"ride({m} + 30)"); a.w(200)
     check('told to leave the bike, once', a.E("S.nav.onfoot && spoken.filter((t) => /^Leave the bike here/.test(t)).length === 1"), a.E("spoken.filter((t) => /bike/.test(t))"))
-    a.E("window.was = S.nav.o; { const m = S.nav.m; const k = awaySide(m, 144); for (let i = 1; i <= 16; i++) put(m, k * i * 9, 2, 1.4); }"); a.g.wait_for_function("S.nav.o !== was", timeout=30000); check('off the route on foot: a walking route', a.E("!S.nav.o.change && S.nav.o.name.startsWith('Best walk')"), a.E("S.nav.o.name"))
+    a.E("window.was = S.nav.o; { const m = S.nav.m; const k = awaySide(m, 144); for (let i = 1; i <= 16; i++) put(m, k * i * 9, 2, 1.4); window.still = () => { if (S.nav.o === was) put(m, k * 144, 2, 0); }; }")
+    for _ in range(60):     # the phone keeps saying where it is, so a try that comes to nothing is followed by another
+        if a.E("S.nav.o !== was"): break
+        a.w(500); a.E("still()")
+    check('off the route on foot: a walking route', a.E("!S.nav.o.change && S.nav.o.name.startsWith('Best walk')"), a.E("S.nav.o.name"))
     a.E("$('nav-end').click()"); a.w(1200); a.E("$('done-skip').click()"); a.w(400); check('the time is forgotten after the trip', a.E("S.by") is None)
     # running late: the spot moves on
     a.loc(h['lat'], h['lon']); a.w(300)

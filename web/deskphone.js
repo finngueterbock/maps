@@ -26,7 +26,12 @@ function deskPhone() {
     rides: () => JSON.stringify([...raws.keys()]), ride: (id) => JSON.stringify(raws.has(id) ? unpackRide(raws.get(id)) : []),
     async shareRide(id, r) { let raw = raws.has(id) ? unpackRide(raws.get(id)) : null; if (!raw && mine && r.src === 'app') raw = await fetch(`/v1/rides/${id}`).then((x) => (x.ok ? x.json() : null), () => null); const pts = raw ? raw.filter((p) => Number.isFinite(p.la)) : r.line.map(([lo, la]) => ({ lo, la })); saveFile(`ride-${id}.gpx`, gpxOf(pts, id, r && r.mode === 'walk' ? 'walking' : 'cycling')); },
     // only when asked: the browser puts its own question first
-    ask() { if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => fromPhone('loc', { la: p.coords.latitude, lo: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }), () => toast("This browser won't say where you are"), { timeout: 15000, maximumAge: 60000 }); },
+    // (a computer can take a while, or never manage it: then the last place it knew will do)
+    ask() {
+      const g = navigator.geolocation; const no = (e) => noPlace(e && e.code === 1); if (!g) { no(); return; }
+      const got = (p) => fromPhone('loc', { la: p.coords.latitude, lo: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() });
+      g.getCurrentPosition(got, (e) => { if (e.code === 1) no(e); else g.getCurrentPosition(got, no, { timeout: 3000, maximumAge: Infinity }); }, { timeout: 10000, maximumAge: 60000 });
+    },
     // all of your rides, in place of what was here
     async keep(rides) { await opened; if (!db) throw new Error('no storage'); const t = db.transaction('rides', 'readwrite'); const s = t.objectStore('rides'); s.clear(); for (const [id, r] of Object.entries(rides)) s.put(r, id); await new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }); },
     async forget() { await opened; if (db) db.close(); await new Promise((ok) => { const r = indexedDB.deleteDatabase('maps-desk'); r.onsuccess = r.onerror = r.onblocked = ok; }); },
