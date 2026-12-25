@@ -1,0 +1,11 @@
+@font-face { font-family: Unbounded; src: url(/vendor/ui-fonts/unbounded-latin-wght-normal.woff2) format('woff2'); font-weight: 200 900; }
+@font-face { font-family: Hanken; src: url(/vendor/ui-fonts/hanken-grotesk-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; color: #15131f; font: 500 16px/1.5 Hanken, system-ui, sans-serif; background: radial-gradient(90vmax 70vmax at 0 0, #cdbdff, transparent), radial-gradient(70vmax 60vmax at 100% 100%, #ffd2c2, transparent), #e9eaf0; }
+main { width: min(340px, 86vw); padding: 34px 32px; border-radius: 34px; background: #f6f6faee; box-shadow: 0 24px 70px #3a2a8033; text-align: center; }
+h1 { font: 800 30px/1 Unbounded, sans-serif; margin: 0 0 22px; }
+#qr { background: #fff; border-radius: 22px; padding: 6px; min-height: 240px; } #qr svg { display: block; width: 100%; }
+#num { font: 800 38px/1 Unbounded, sans-serif; letter-spacing: .12em; margin: 14px 0 6px; min-height: 38px; }
+p { margin: 16px 0 0; color: #5c5870; }
+button { font: 800 15px/1 Unbounded, sans-serif; padding: 16px 24px; margin-top: 12px; border: 0; border-radius: 999px; color: #fff; background: linear-gradient(120deg, #6a43ff, #a35cff 55%, #ff6a3d); cursor: pointer; }
+details { margin-top: 22px; font-size: 14.5px; } summary { cursor: pointer; color: #5c5870; } input { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 14px; border: 0; border-radius: 16px; background: #e3e2ec; font: 700 18px/1 Hanken, sans-serif; text-align: center; letter-spacing: .1em; }
+:focus-visible { outline: 3px solid #6a43ff; outline-offset: 3px; } [hidden] { display: none; }

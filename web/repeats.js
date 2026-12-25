@@ -56,11 +56,11 @@ function sameWay(a, b) {
 let TRIPS = null;
 function trips(list) {
   if (TRIPS && TRIPS.list === list) return TRIPS;
-  const all = []; const of = new Map();
+  const all = []; const of = new Map(); const near = new Map(); const cell = (p) => [Math.floor(p[0] / 0.0025), Math.floor(p[1] / 0.004)];     // cells of about 280 m, by where they start: there can be thousands
   for (const r of list) {
-    const loop = isLoop(r);
-    let g = all.find((x) => x.loop === loop && x.walk === walkish(r.mode) && dist(lo(x.at.a), lo(r.a)) < 250 && dist(lo(x.at.b), lo(r.b)) < 250 && (!loop || sameWay(x.at, r)));
-    if (!g) all.push(g = { at: r, loop, walk: walkish(r.mode), rides: [] });
+    if (sortOf(r) === 'other') continue; const loop = isLoop(r); const [i, j] = cell(r.a); const by = []; for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) by.push(...(near.get(`${i + di},${j + dj}`) || []));
+    let g = by.sort((x, y) => x.n - y.n).find((x) => x.loop === loop && x.walk === walkish(r.mode) && dist(lo(x.at.a), lo(r.a)) < 250 && dist(lo(x.at.b), lo(r.b)) < 250 && (!loop || sameWay(x.at, r)));
+    if (!g) { all.push(g = { n: all.length, at: r, loop, walk: walkish(r.mode), rides: [] }); const k = `${i},${j}`; near.set(k, [...(near.get(k) || []), g]); }
     g.rides.push(r); of.set(r.id, g);
   }
   TRIPS = { list, of, all: all.filter((g) => g.rides.length > 1).sort((a, b) => b.rides.length - a.rides.length || b.at.t - a.at.t) }; return TRIPS;

@@ -10,3 +10,4 @@ __pycache__/
 *.keystore
 node_modules/
 .wrangler/
+server/state/

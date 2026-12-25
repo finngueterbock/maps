@@ -13,11 +13,12 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
 /**
- * The desktop site (MAPS_WEB at build time; none unless it's set). Two jobs: links from the QR codes it shows, and sending the
+ * The desktop site (MAPS_WEB at build time; none unless it's set). Two jobs: links from the QR codes it shows (and a server of your
+ * own shows: see Server), and sending the
  * snapshot the page has packed and encrypted (web/link.js). It only ever goes to the site built into the app, whatever a code says.
  */
 final class Link {
-    private static final Pattern CODE = Pattern.compile("[sr]=[A-Za-z0-9_.-]{1,4000}");
+    private static final Pattern CODE = Pattern.compile("[srpd]=[A-Za-z0-9_.-]{1,4000}");
     private static final Pattern ID = Pattern.compile("[0-9a-f]{32}");
     private Link() {}
 

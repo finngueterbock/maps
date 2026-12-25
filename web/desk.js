@@ -29,10 +29,11 @@ if (DESK) (() => {
   rail.append(mark, facts, top, nav); document.body.append(rail);
   $('rides').querySelector('.lede').textContent = 'Pick one to see it on the map. Up and down to go through them.'; $('places').querySelector('.lede').textContent = 'Kept in this browser.';
   new MutationObserver(() => { if (!$('find').hidden) $('from').placeholder = S.me ? 'My location' : S.saved.some((p) => p.cat === 'home') ? 'Home' : 'Where from?'; }).observe($('find'), { attributes: true, attributeFilter: ['hidden'] });
+  const MINE = window.SERVER; if (MINE) $('places').querySelector('.lede').textContent = `Synced with ${SRV.name} and your phone.`;     // served by a server of your own: it's all here, live, and there's nothing to fetch from the phone
   const looks = () => { look.querySelector('span').textContent = look.title = isDark() ? 'Light' : 'Dark'; }; looks();
   const here = () => { const on = !$('settings').hidden ? 'settings' : !$('places').hidden || !$('place-edit').hidden ? 'places' : !$('rides').hidden ? 'rides' : !$('you').hidden || !$('again').hidden ? 'you' : 'plan'; for (const [k, b] of Object.entries(NAV)) { b.classList.toggle('on', k === on); if (k === on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); } }; here();
   { const o = new MutationObserver(here); for (const id of PANELS) o.observe($(id), { attributes: true, attributeFilter: ['hidden'] }); }
-  const tally = async () => { const l = await rideList(); facts.textContent = l.length ? `// ${nWay(l).replace(', ', '.\n')}.\n${kmOf(sumOf(l, 'metres'))} km.\n${REGION.name}.` : `// ${REGION.name}.`; }; tally();
+  const tally = window.deskTally = async () => { const l = onFoot(await rideList()); facts.textContent = l.length ? `// ${nWay(l).replace(', ', '.\n')}.\n${kmOf(sumOf(l, 'metres'))} km.\n${REGION.name}.` : `// ${REGION.name}.`; }; tally();
 
   const steps = (l, tag = 'ol') => { const o = el(tag, 'link-steps'); for (const t of l) o.append(el('li', '', t)); return o; };
 
@@ -68,17 +69,23 @@ if (DESK) (() => {
     failed('Code expired. They last 10 minutes.');
   }
   const row = () => { const s = synced(); phone.querySelector('span').textContent = phone.title = s ? 'Update rides' : 'Get rides'; $('link-row').textContent = s ? 'Update from phone' : 'Get rides from phone'; $('link-open').querySelector('em').textContent = s ? new Date(s.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''; $('desk-forget').hidden = !s; $('phone-open').textContent = $('link-row').textContent; };
-  $('link-open').onclick = $('phone-open').onclick = getRides;
+  $('link-open').onclick = $('phone-open').onclick = getRides; $('srv-set').hidden = true;
+  if (MINE) {
+    const state = window.deskSynced = () => { phone.querySelector('span').textContent = phone.title = SRV.out ? 'Signed out' : SRV.up === false ? 'Offline' : SRV.at ? `Synced ${new Date(SRV.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : 'Syncing'; if (SRV.out) location.reload(); };
+    phone.onclick = async () => { await srvSync(); if (SRV.up) toast('Synced'); }; $('phone-open').hidden = true; $('link-row').textContent = 'Connected devices'; $('link-open').querySelector('em').textContent = ''; $('link-open').onclick = srvDevices; state();
+    $('desk-forget').hidden = false; $('desk-forget').querySelector('span').textContent = 'Sign out of this browser';
+    $('desk-forget').onclick = () => openLink('Sign out?', [para('Clears this browser. Your rides stay on the server and your phone.')], 'Sign out', async () => { await asked((id) => N.serverLeave(id), 8000); await N.forget(); for (const k of Object.keys(localStorage)) if (k.startsWith('maps.')) localStorage.removeItem(k); location.reload(); });
+  }
   $('desk-forget').onclick = () => openLink('Remove everything?', [para('Clears this browser. Your phone is untouched.')], 'Remove', async () => { await N.forget(); for (const k of Object.keys(localStorage)) if (k.startsWith('maps.')) localStorage.removeItem(k); location.reload(); });
-  row();
+  if (!MINE) row();
   N.opened.then(() => { if (JSON.parse(N.rides()).length) RIDES = null; });
   const s = synced(); if (s && s.fresh) { localStorage.setItem(SYNC, JSON.stringify({ ...s, fresh: undefined })); setTimeout(() => { toast(s.n ? `${s.n} rides and walks from your phone` : 'Your places and settings are here', 4000); $('you-open').click(); }, 900); }
-  else if (!s && !localStorage.getItem(HELPKEY)) { localStorage.setItem(HELPKEY, '1'); setTimeout(() => { if (S.to) return; openLink('maps on your computer', [steps(['Search or right-click to plan a route', 'Drag the route to change it', 'Drop in a GPX to open it'], 'ul')], 'Get my rides', getRides); $('link-x').textContent = 'Just plan'; }, 700); }
+  else if (!s && !localStorage.getItem(HELPKEY)) { localStorage.setItem(HELPKEY, '1'); setTimeout(() => { if (S.to) return; openLink('maps on your computer', [steps(['Search or right-click to plan a route', 'Drag the route to change it', 'Drop in a GPX to open it'], 'ul')], MINE ? '' : 'Get my rides', getRides); $('link-x').textContent = MINE ? 'Got it' : 'Just plan'; }, 700); }
 
   /* ---------- a route, to the phone ---------- */
   $('send').onclick = async () => {
     if (!S.res) return; $('send').disabled = true;
-    try { const r = await routeNow(); const code = keepRoute(r); openLink('Send to your phone', [qrOf(`${location.origin}/go#r=${code}`), para("Scan with your phone's camera.", 'link-say'), para('Saved in You > Planned routes. The route is in the code, nothing is uploaded.', 'link-note')]); }
+    try { const r = await routeNow(); const code = keepRoute(r); openLink('Send to your phone', [qrOf(`${location.origin}/go#r=${code}`), para("Scan with your phone's camera.", 'link-say'), para(MINE ? 'Or open it in the app: You > Planned routes. It syncs there by itself.' : 'Saved in You > Planned routes. The route is in the code, nothing is uploaded.', 'link-note')]); }
     catch (e) { toast("Couldn't make a code for that route", 4000); } finally { $('send').disabled = false; }
   };
   $('keep-route').onclick = async () => { if (!S.res) return; try { keepRoute(await routeNow()); toast('Saved'); } catch { toast("Couldn't save that route"); } };

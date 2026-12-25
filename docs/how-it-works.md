@@ -61,6 +61,10 @@ Planning is A\* over the edges with a precomputed lower bound for each cost, and
 
 In a desktop browser the page works too (with [`tools/serve.py`](../tools/serve.py) serving the data), which is how most of it is developed and tested: see [development.md](development.md).
 
+## A server, if you want one
+
+The app never needs one. If you connect your own ([server.md](server.md)), [`server.js`](../web/server.js) syncs places and routes, [`Server.java`](../android/app/src/main/java/maps/app/Server.java) sends rides and keeps what comes back, and `Data.java` fetches map data from it instead of the releases. Planning still happens on the phone, so nothing changes when it's off.
+
 ## The app
 
 [`android/`](../android) is a plain Android app with no libraries beyond Android itself.

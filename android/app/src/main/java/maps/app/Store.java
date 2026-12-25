@@ -22,7 +22,7 @@ import java.util.Date;
 import java.util.Locale;
 
 /** Everything the app keeps, all on the phone: the debug log, rides, and notes (feedback you gave, crashes). Nothing is sent
- *  anywhere; Share in Settings hands the log and notes to another app if you want to pass them on. */
+ *  anywhere, unless you've connected a server of your own (Server); Share in Settings hands the log and notes to another app if you want to pass them on. */
 final class Store {
     private Store() {}
     static final String SESSION = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new Date());
@@ -61,6 +61,7 @@ final class Store {
             JSONObject o = new JSONObject();
             o.put("at", stamp()); o.put("name", name); o.put("data", data); o.put("app", BuildConfig.VERSION_NAME);
             append(new File(dir(c, "notes"), kind.replaceAll("[^a-z]", "") + ".jsonl"), o.toString());
+            Server.note(c, kind, name, data instanceof String ? JSONObject.quote((String) data) : String.valueOf(data));     // if you have a server of your own
         } catch (Exception e) { log(c, "store", "note failed", err(e)); }
     }
 

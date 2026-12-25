@@ -12,7 +12,7 @@ function likely(now, me, list, saved) {
   const t = trips(list); const usual = (g) => about(middle(g.rides.map((r) => r.secs)));
   const from = (r) => !isLoop(r) && dist(lo(r.a), [me.lon, me.lat]) < HERE;
   const often = new Map(); const at = leftAt({ t: +now });
-  for (const r of list) if (from(r) && now - r.t < 60 * 86400000 && r.t < +now && weekend(new Date(r.t)) === weekend(now) && Math.abs(leftAt(r) - at) <= 60) { const g = t.of.get(r.id); often.set(g, (often.get(g) || 0) + 1); }
+  for (const r of list) if (sortOf(r) !== 'other' && from(r) && now - r.t < 60 * 86400000 && r.t < +now && weekend(new Date(r.t)) === weekend(now) && Math.abs(leftAt(r) - at) <= 60) { const g = t.of.get(r.id); often.set(g, (often.get(g) || 0) + 1); }
   for (const [g, n] of [...often].sort((a, b) => b[1] - a[1])) {
     if (n < 2) break; const end = { lat: g.at.b[0], lon: g.at.b[1] };
     const p = saved.filter((x) => apart(x, end) < 250).sort((x, y) => apart(x, end) - apart(y, end))[0] || end;
@@ -21,8 +21,19 @@ function likely(now, me, list, saved) {
   const time = (p) => { const g = t.all.find((x) => !x.walk && from(x.at) && dist(lo(x.at.b), [p.lon, p.lat]) < 250); return g ? ` · ${usual(g)}` : ''; };
   const m = now.getHours() * 60 + now.getMinutes();
   if (ok(work) && home && apart(me, home) <= HERE && !weekend(now) && m >= 390 && m < 600) return { to: work, why: `Off to work?${time(work)}` };
+  const go = usually(now, me, saved, 1)[0]; if (go && go.soon >= 1 && ok(go)) return { to: go, why: go.why };
   if (ok(home)) return { to: home, why: `Heading back?${time(home)}` };
   return null;
+}
+// the places you go most, by the hours you're there in the next couple of hours of this day of the week. Only with a server that knows (week.json)
+function usually(now, me, saved, n = 3) {
+  const W = (window.srvSaved && SRV.week) || []; const h = ((now.getDay() + 6) % 7) * 24 + now.getHours(); const out = [];
+  for (const p of W) {
+    const w = p.week || []; if (w.length !== 168) continue; const d = apart(me, p); if (d < HERE || d > 25000) continue; const soon = w[(h + 1) % 168] + w[(h + 2) % 168] + 0.5 * w[h]; let daily = 0; for (let k = 0; k < 7; k++) for (const j of [1, 2]) daily += w[(k * 24 + now.getHours() + j) % 168];
+    const score = soon + (0.3 * daily) / 7; if (score < 0.5) continue; const named = saved.filter((x) => apart(x, p) < 120).sort((x, y) => apart(x, p) - apart(y, p))[0];
+    out.push({ name: (named && named.name) || p.name || 'A place you go', cat: (named && named.cat) || '', kind: 'Saved', lat: p.lat, lon: p.lon, metres: d, score, soon, why: soon >= 1 ? `${now.toLocaleDateString('en-GB', { weekday: 'long' })}s around now` : 'Often around this time' });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, n);
 }
 const keyOf = (p) => `${p.lat.toFixed(3)},${p.lon.toFixed(3)}`;
 function sugOff() { try { return JSON.parse(localStorage.getItem('maps.sugoff') || '{}'); } catch { return {}; } }

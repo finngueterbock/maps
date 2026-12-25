@@ -72,7 +72,7 @@ function useRoute(r) {
 }
 const routeName = (r) => { const p = r.points; const real = p.filter((x) => !x.shape); return p[0].name === 'Round trip' ? 'Round trip' : `${real[0].name} to ${real[real.length - 1].name}`; };
 // planned routes, kept until you take them off: on the phone, the ones sent to it
-const ROUTES = { get: () => { try { return JSON.parse(localStorage.getItem('maps.routes') || '[]'); } catch { return []; } }, put: (l) => localStorage.setItem('maps.routes', JSON.stringify(l.slice(0, 60))) };
+const ROUTES = { get: () => { try { return JSON.parse(localStorage.getItem('maps.routes') || '[]'); } catch { return []; } }, put: (l) => { localStorage.setItem('maps.routes', JSON.stringify(l.slice(0, 60))); srvSoon(); } };
 function keepRoute(r) { const code = routeCode(r); ROUTES.put([{ t: Date.now(), code, name: routeName(r), metres: r.metres, city: r.city }, ...ROUTES.get().filter((x) => x.code !== code)]); return code; }
 function showRoutes() {
   const l = ROUTES.get(); $('you-routes-sec').hidden = !l.length;
@@ -105,8 +105,9 @@ if (!DESK) { $('link-card').hidden = !SITE; $('desk-forget').remove(); }
 if (!DESK) $('link-open').onclick = () => { log('open', { panel: 'link' }); openLink('On a computer', [(() => { const o = el('ol', 'link-steps'); for (const t of [`Open ${SITE}`, 'Click "Get rides from phone"', "Scan the code with your phone's camera"]) o.append(el('li', '', t)); return o; })(), para('This is a one-off copy. Repeat for newer rides.', 'link-note')]); };
 let sending = null;
 async function linked(link) {
-  const m = /^([sr])=([\w-]+)(?:\.([\w-]+))?$/.exec(link); log('scanned', { kind: m && m[1] }); if (!m) { toast("That code doesn't work here"); return; }
+  const m = /^([srpd])=([\w-]+)(?:\.([\w-]+))?$/.exec(link); log('scanned', { kind: m && m[1] }); if (!m) { toast("That code doesn't work here"); return; }
   if (m[1] === 'r') { const r = readRoute(m[2]); if (!r) { toast("That route can't be read"); return; } keepRoute(r); gotRoute(r); return; }
+  if (m[1] === 'p' || m[1] === 'd') { srvScanned(m[1], m[2], m[3] || ''); return; }
   let key; try { key = unb64url(m[3]); } catch { key = null; } if (DESK || !N.relay || !/^[0-9a-f]{32}$/.test(m[2]) || !key || key.length !== 32) { toast("That code doesn't work here"); return; }
   if (S.ride || JSON.parse(N.info()).recording) { toast('After this ride'); return; }
   const id = m[2]; const list = await rideList(true); const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : ''); const code = el('p', 'link-code', await digits(key)); const home = S.saved.some((p) => p.cat === 'home');

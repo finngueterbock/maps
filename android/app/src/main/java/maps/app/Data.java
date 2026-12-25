@@ -26,7 +26,8 @@ import java.util.Map;
  * latest release of the project on GitHub (the files listed in the city's data.json, all with the city's name in front),
  * kept in files/data/<city>/, and served to the page under /data/ (see Web). A newer release is fetched into
  * files/data-next/<city>/ beside the one in use, only the files that changed, and swapped in when the app next starts (or
- * straight away, the first time, or when you ask). Each city's data stays on the phone when you change to another.
+ * straight away, the first time, or when you ask). Each city's data stays on the phone when you change to another. If you've
+ * connected a server of your own and it has the city (Server), it comes from there instead, laid out the same way.
  */
 final class Data {
     static volatile boolean busy, stop, paused, wifi;     // paused: waiting for a connection; wifi: for Wi-Fi, as you haven't asked for it
@@ -129,19 +130,38 @@ final class Data {
             "checked", p.getLong("checked:" + city, 0), "error", error, "source", BuildConfig.DATA_URL.isEmpty() ? "" : BuildConfig.DATA_URL).toString();
     }
 
-    private static HttpURLConnection open(String url, int read) throws IOException {
+    /** Where a city's files are: a folder's address. A server of your own if it has them, else the project's releases. */
+    private static String from(Context c, String city) { String own = Server.data(c, city); return own != null ? own : BuildConfig.DATA_URL; }
+    private static final Map<String, String> USING = new java.util.concurrent.ConcurrentHashMap<>();     // where each city's latest list came from: its files come from the same place
+    /** The source has changed (a server connected, or not any more): what the last one said is no use. */
+    static void forget(Context c) {
+        SharedPreferences.Editor e = prefs(c).edit(); for (String k : prefs(c).getAll().keySet()) if (k.startsWith("remote:") || k.startsWith("checked:")) e.remove(k);
+        e.commit(); USING.clear();
+    }
+
+    private static HttpURLConnection open(Context c, String url, int read) throws IOException {
+        if (BuildConfig.DATA_URL.isEmpty() || !url.startsWith(BuildConfig.DATA_URL)) return Server.open(c, url, read);
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(10000); h.setReadTimeout(read); h.setUseCaches(false); h.setInstanceFollowRedirects(true);
         return h;
     }
 
     private static JSONObject manifest(Context c, String city) throws Exception {
-        if (BuildConfig.DATA_URL.isEmpty()) throw new IOException("this build has no download address (see docs/development.md)");
-        HttpURLConnection h = open(BuildConfig.DATA_URL + city + "-data.json", 20000);
+        String at = from(c, city);
+        try { return manifest(c, city, at); }
+        catch (Exception e) {     // your server can't be reached and there's no map here yet: the project's will do for now
+            if (at.equals(BuildConfig.DATA_URL) || BuildConfig.DATA_URL.isEmpty() || have(c, city)) throw e;
+            Store.log(c, "data", "server not there, using the project's", Store.err(e)); return manifest(c, city, BuildConfig.DATA_URL);
+        }
+    }
+    private static JSONObject manifest(Context c, String city, String at) throws Exception {
+        if (at.isEmpty()) throw new IOException("this build has no download address (see docs/development.md)");
+        HttpURLConnection h = open(c, at + city + "-data.json", 20000);
         try {
             if (h.getResponseCode() != 200) throw new IOException(city + "-data.json: " + h.getResponseCode() + (h.getResponseCode() == 404 ? ", has the workflow made a release yet?" : ""));
             byte[] b; try (InputStream in = h.getInputStream()) { b = in.readAllBytes(); }
             JSONObject m = new JSONObject(new String(b, StandardCharsets.UTF_8));
+            USING.put(city, at);
             prefs(c).edit().putString("remote:" + city, m.toString()).putLong("checked:" + city, System.currentTimeMillis()).apply();
             return m;
         } finally { h.disconnect(); }
@@ -247,7 +267,7 @@ final class Data {
         File part = new File(to.getPath() + ".part"); SharedPreferences p = prefs(c);
         if (part.exists() && !sha.equals(p.getString("part:" + city + "/" + name, ""))) part.delete();     // part of an older version: no use
         long from = part.exists() ? part.length() : 0;
-        HttpURLConnection h = open(BuildConfig.DATA_URL + city + "-" + name, 60000);
+        HttpURLConnection h = open(c, USING.getOrDefault(city, from(c, city)) + city + "-" + name, 60000);
         if (from > 0) h.setRequestProperty("Range", "bytes=" + from + "-");
         int code = h.getResponseCode();
         if (code == 200) from = 0; else if (code != 206) throw new IOException(name + ": " + code);

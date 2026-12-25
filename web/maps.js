@@ -1,5 +1,5 @@
 'use strict';
-/* maps: a cycling and walking app that plans on the phone, with no server. The page runs inside the Android app
+/* maps: a cycling and walking app that plans on the phone. It needs no server (you can add your own: server.js). The page runs inside the Android app
    (window.Native is the phone) and also in a browser for testing (a stand-in for the phone below). Routing and search run
    in a worker (offline.js) on the data the app downloads for its region (made by pipeline/). Everything it does goes in
    the debug log, which stays on the phone unless you share it. */
@@ -40,7 +40,7 @@ const LOCAL = {
 };
 
 /* ---------- settings ---------- */
-const SET = Object.assign({ theme: 'auto', palette: 'system', span: 'all', lite: false, saver: true, voice: true, buzz: true, oneway: true, d3: true, streets: true, float: true, sugs: true, mode: 'fixie', goal: 'usual', hills: 'normal', extra: 25, mins: 10, night: 'auto' },
+const SET = Object.assign({ theme: 'auto', palette: 'system', span: 'all', what: 'all', lite: false, saver: true, voice: true, buzz: true, oneway: true, d3: true, streets: true, float: true, sugs: true, mode: 'fixie', goal: 'usual', hills: 'normal', extra: 25, mins: 10, night: 'auto' },
   JSON.parse(localStorage.getItem('maps.set') || '{}'));
 const save = () => localStorage.setItem('maps.set', JSON.stringify(SET));
 // lite mode: on in Settings, or on by itself while the phone's battery saver is (unless turned off for this go of it)
@@ -58,7 +58,7 @@ const CATS = { home: 'Home', work: 'Work', family: 'Family', friends: 'Friends',
 // your saved places: kept here on the phone (added, renamed, removed)
 const EDITS = {
   get: () => Object.assign({ t: 0, added: {}, changed: {}, hidden: [] }, JSON.parse(localStorage.getItem('maps.edits') || '{}')),
-  put(e) { e.t = Date.now(); localStorage.setItem('maps.edits', JSON.stringify(e)); },
+  put(e) { e.t = Date.now(); localStorage.setItem('maps.edits', JSON.stringify(e)); if (window.srvSoon) srvSoon(); },
 };
 function applyEdits(list) {
   const E = EDITS.get(); const as = (key, v, base) => { const cat = v.cat !== undefined ? v.cat : base.cat; return { ...base, name: v.name || base.name, cat, detail: CATS[cat] || '', kind: 'Saved', key }; };
@@ -364,12 +364,13 @@ window.fromPhone = (what, d) => {
   else if (what === 'heading') { S.heading = d; if (!(S.me && S.me.spd > 1.5)) meEl.querySelector('.cone').style.transform = `rotate(${d}deg)`; if (S.nav && !(S.nav.pos && S.nav.pos.on) && !(S.me && S.me.spd > 1.5)) navEl.style.transform = `rotate(${d}deg)`; }
   else if (what === 'ride') { if (d.type === 'end') rideEnded(d); else { if (S.ride) { S.ride.metres = d.metres; S.ride.secs = d.secs; } if (!S.meAt || Date.now() - S.meAt > 1500) moved(d); } }
   else if (what === 'insets') { const r = document.documentElement.style; r.setProperty('--top', `${d.top}px`); r.setProperty('--bottom', `${d.bottom}px`); r.setProperty('--kb', `${d.keyboard}px`); localStorage.setItem('maps.insets', JSON.stringify({ top: d.top, bottom: d.bottom })); booted(); }
-  else if (what === 'resume') { loadStreets(); phoneColours(); restyle(); checkRide(); showUpdate(); suggest(); if (!$('settings').hidden) showUpdSet(); }
+  else if (what === 'resume') { if (Date.now() - SRV.at > 20000) srvSoon(1500); loadStreets(); phoneColours(); restyle(); checkRide(); showUpdate(); suggest(); if (!$('settings').hidden) showUpdSet(); }
   else if (what === 'saver') { if (!!d.on !== SAVER.on) { SAVER.on = !!d.on; saverSkip(false); log('battery saver', { on: SAVER.on }); liteNow(); saverTold(); } }
   else if (what === 'perms') showPerms();
   else if (what === 'colors') { phoneColours(); restyle(); }
   else if (what === 'pip') { S.pip = !!d.on; document.body.classList.toggle('pip', S.pip); log('floating', { on: S.pip, w: innerWidth, h: innerHeight }); pipLayers(); if (S.nav && S.me) setTimeout(() => camera(S.me, true), 300); }
   else if (what === 'open') opened();
+  else if (what === 'answer') answered(d);
   else if (what === 'relay') { if (window.relayed) relayed(d); }
   else if (what === 'away') { S.away = !!d.on; if (!S.away && S.nav && S.me && S.nav.follow) camera(S.me, true); }     // off the screen altogether, not in the floating window
 };
@@ -489,8 +490,9 @@ for (const f of ['from', 'to']) {
       const done = (list) => { searching = false; hits(list); if (enterWaits) { enterWaits = false; const b = $('hits').querySelector('button'); if (b) b.click(); } };
       // your own places first, then the phone's search
       const w = q.toLowerCase(); const mine = [...S.saved, ...recent.get()].filter((x, k, a) => x.name.toLowerCase().includes(w) && a.findIndex((y) => y.name === x.name) === k).slice(0, 4);
-      const more = DATA.have ? await offFind(q, c).catch(() => null) : null; if (n !== searchN) return;
-      done([...mine, ...(more || []).filter((x) => !mine.some((y) => y.name === x.name))].slice(0, 8));
+      let more = DATA.have ? await offFind(q, c).catch(() => null) : null; if (n !== searchN) return;
+      const show = () => done([...mine, ...(more || []).filter((x) => !mine.some((y) => y.name === x.name))].slice(0, 8)); show();
+      const was = more; more = await srvFind(q, c, more); if (n === searchN && more !== was) show();     // an address only your own server knows
       if (!more && !DATA.have) toast('Search needs the map data: see Settings', 3500);
     }, 160);
   });
@@ -1352,29 +1354,42 @@ async function rideList(fresh) {
     sums[id] = rideSummary(id, raw) || sums[id] || 0; changed = true;     // 0: too short to keep, don't look again
   }
   if (changed) try { localStorage.setItem(RIDEKEY, JSON.stringify(sums)); } catch (e) { log('rides not kept', { e: String(e) }); }
-  RIDES = Object.values(sums).filter(Boolean).sort((a, b) => b.t - a.t); return RIDES;
+  const mine = Object.values(sums).filter(Boolean).sort((a, b) => b.t - a.t); RIDES = window.withHistory ? withHistory(mine) : mine; return RIDES;     // (these scripts load one at a time, and this can be asked for early)
 }
-const walkish = (m) => m === 'walk';
-const rideTitle = (r) => (r.from && r.to ? `${r.from} to ${r.to}` : r.to ? `To ${r.to}` : r.from ? `From ${r.from}` : walkish(r.mode) ? 'A walk' : 'A ride');
+const walkish = (m) => m === 'walk' || m === 'run';
+// what it was: a ride, a walk (or a run), or transport. The app only records the first two; a history from elsewhere (server.js) can have them all
+const sortOf = (r) => (walkish(r.mode) ? 'walk' : ['cycle', 'fixie', 'ebike', undefined, ''].includes(r.mode) ? 'ride' : 'other');
+const onFoot = (l) => l.filter((r) => sortOf(r) !== 'other');
+const WHAT = { run: 'A run', walk: 'A walk', train: 'Train', tube: 'Tube', bus: 'Bus', car: 'Drive', drive: 'Drive', boat: 'Boat', ferry: 'Ferry', flight: 'Flight', tram: 'Tram' };
+const rideTitle = (r) => (r.from && r.to ? `${r.from} to ${r.to}` : r.to ? `To ${r.to}` : r.from ? `From ${r.from}` : WHAT[r.mode] || (sortOf(r) === 'other' ? 'A trip' : 'A ride'));
+// which of them the lists show: only a question once there's transport among them
+function ofWhat(l) { const any = l.some((r) => sortOf(r) === 'other'); for (const id of ['you-what', 'rides-what']) { $(id).hidden = !any; for (const b of $(id).children) b.classList.toggle('on', b.dataset.v === SET.what); } return !any || SET.what === 'all' ? l : l.filter((r) => sortOf(r) === SET.what); }
 const mmss = (s) => `${s < 3600 ? Math.floor(s / 60) : `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}`}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 const dayTime = (t) => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const nWay = (list) => { const w = list.filter((r) => walkish(r.mode)).length; const c = list.length - w; const n = (k, one, many) => (k ? `${k} ${k === 1 ? one : many}` : ''); return [n(c, 'ride', 'rides'), n(w, 'walk', 'walks')].filter(Boolean).join(', '); };
+const nWay = (list) => { const w = list.filter((r) => sortOf(r) === 'walk').length; const o = list.filter((r) => sortOf(r) === 'other').length; const c = list.length - w - o; const n = (k, one, many) => (k ? `${k.toLocaleString('en-GB')} ${k === 1 ? one : many}` : ''); if (o && w + c) return `${list.length.toLocaleString('en-GB')} trips`; return [n(c, 'ride', 'rides'), n(w, 'walk', 'walks'), n(o, 'trip', 'trips')].filter(Boolean).join(', '); };
 const rideBits = (r, rank) => [dayTime(r.t), fmtKm(r.metres), `${fmtMin(r.secs)}${r.secs < 3600 ? ' min' : ''}`, rank.startsWith('Your fastest') ? 'your fastest' : ''].filter(Boolean).join(' · ');
 function rideRow(list, r, from) {
   const li = el('li'); li.dataset.ride = r.id; const b = el('button'); b.type = 'button'; const rank = tripRank(list, r); const w = el('span', 'hit-words'); w.append(el('b', '', rideTitle(r)), el('small', '', rideBits(r, rank)));
-  const ic = el('span', 'hit-ico'); ic.append(icon(walkish(r.mode) ? 'outdoors' : 'clock')); b.append(ic, w); b.onclick = () => showRide(r, rank, from); li.append(b); return li;
+  const ic = el('span', 'hit-ico'); ic.append(icon({ walk: 'outdoors', other: 'travel' }[sortOf(r)] || 'clock')); b.append(ic, w); b.onclick = () => showRide(r, rank, from); li.append(b); return li;
 }
 async function openRides() {
   $('rides').hidden = false; const u = $('rides-list'); u.replaceChildren(el('li', 'hint', 'Getting your rides…'));
-  const list = await rideList(true); u.replaceChildren(); log('open', { panel: 'rides', n: list.length });
-  for (const r of list) {
-    const li = rideRow(list, r, () => { $('you').hidden = false; $('rides').hidden = false; });
-    const g = el('button', 'ride-gpx pill ghost small', 'GPX'); g.type = 'button'; g.setAttribute('aria-label', 'Share this ride as GPX'); g.onclick = () => shareGpx(r);
-    li.className = 'ride-row'; li.append(g); u.append(li);
-  }
+  const all = await rideList(true); const list = ofWhat(all); u.replaceChildren(); u.scrollTop = 0; log('open', { panel: 'rides', n: list.length }); const many = list.length > 150; let n = 0; let month = '';
+  const more = () => {     // a screenful or two at a time: a history from elsewhere can run to thousands, and then it's by month
+    for (const r of list.slice(n, n + 80)) {
+      if (many) { const m = new Date(r.t).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }); if (m !== month) { month = m; u.append(el('li', 'month', m)); } }
+      const li = rideRow(all, r, () => { $('you').hidden = false; $('rides').hidden = false; }); li.className = 'ride-row';
+      if (hasGpx(r)) { const g = el('button', 'ride-gpx pill ghost small', 'GPX'); g.type = 'button'; g.setAttribute('aria-label', 'Share this ride as GPX'); g.onclick = () => shareGpx(r); li.append(g); }
+      u.append(li);
+    }
+    n += 80;
+  };
+  more(); u.onscroll = () => { if (n < list.length && u.scrollTop + u.clientHeight > u.scrollHeight - 900) more(); };
   if (!list.length) u.append(el('li', 'hint', NORIDES));
 }
-const NORIDES = DESK ? 'No rides here yet. Get them from your phone.' : 'No rides yet. Record one with the red button, or go somewhere with Go.';
+const NORIDES = window.SERVER ? 'No rides here yet.' : DESK ? 'No rides here yet. Get them from your phone.' : 'No rides yet. Record one with the red button, or go somewhere with Go.';
+const hasGpx = (r) => { if (DESK) return true; try { return !!N.shareRide && JSON.parse(N.rides()).includes(r.id); } catch { return false; } };     // on the phone, the ones recorded here
+for (const [id, f] of [['you-what', () => showYou()], ['rides-what', () => openRides()]]) for (const b of $(id).children) b.onclick = () => { SET.what = b.dataset.v; save(); f(); };
 function shareGpx(r) { log('tap', { b: 'gpx' }); if (N.shareRide) N.shareRide(r.id, r); }
 /* a ride on the map, or all of them, with a card at the bottom in place of the dock. `from` puts back what you came from. */
 const lineOf = (r) => ({ type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: r.line } });
@@ -1387,7 +1402,7 @@ function viewOn(title, sub, list, from) {
   map.fitBounds(boxOf(list), { padding: wide() ? { top: 60, bottom: 60, left: 60, right: 100 } : { top: 90, bottom: $('viewing').getBoundingClientRect().height + 60, left: 40, right: 40 }, duration: 700, maxZoom: 16, bearing: 0, pitch: 0 });
 }
 function showRide(r, rank, from) {
-  hideRide(); for (const e of document.querySelectorAll('[data-ride]')) e.classList.toggle('picked', e.dataset.ride === r.id); S.viewRide = r; $('vw-tip').hidden = false; setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = false; $('vw-gpx').onclick = () => shareGpx(r); $('viewing').hidden = false; viewSpeed(r);
+  hideRide(); for (const e of document.querySelectorAll('[data-ride]')) e.classList.toggle('picked', e.dataset.ride === r.id); S.viewRide = r; $('vw-tip').hidden = false; setSrc('track', { type: 'FeatureCollection', features: [lineOf(r)] }); $('vw-gpx').hidden = !hasGpx(r); $('vw-gpx').onclick = () => shareGpx(r); if (away(r)) map.setMaxBounds(null); $('viewing').hidden = false; viewSpeed(r);
   viewOn(rideTitle(r), `${rideBits(r, '')}${kmh(r) ? ` · ${kmh(r).toFixed(1)} km/h` : ''}${rank ? `. ${rank}` : ''}`, [r], from); log('ride shown', {});
 }
 function showRides(list, what, from) {
@@ -1398,7 +1413,7 @@ map.on('click', 'rides-hit', (e) => {
   const list = S.allRides; const r = list && e.features[0] && list.find((x) => x.id === e.features[0].properties.id); if (!r) return;
   const [what, from] = [$('vw-sub').textContent.replace(/\. Tap.*/, ''), S.viewFrom]; showRide(r, tripRank(RIDES || list, r), () => showRides(list, what, from));
 });
-function hideRide() { for (const e of document.querySelectorAll('.picked')) e.classList.remove('picked'); closeMark(); viewSpeed(null); S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
+function hideRide() { if (B && !map.getMaxBounds()) map.setMaxBounds([[B[0], B[1]], [B[2], B[3]]]); for (const e of document.querySelectorAll('.picked')) e.classList.remove('picked'); closeMark(); viewSpeed(null); S.viewing = false; S.allRides = null; S.viewFrom = null; $('viewing').hidden = true; document.body.classList.remove('viewing'); setSrc('track', empty); setSrc('rides', empty); streetsVis(); }
 function viewBack() { const f = S.viewFrom; hideRide(); if (f) f(); }
 $('vw-x').onclick = viewBack;
 $('rides-open').onclick = openRides;
@@ -1424,10 +1439,10 @@ const sumOf = (list, k) => list.reduce((a, r) => a + r[k], 0);
 const kmOf = (m) => { const k = m / 1000; return k < 100 ? k.toFixed(1) : Math.round(k).toLocaleString('en-GB'); };
 function openYou() { allTrips = false; hidePin(); dockOpen(false); $('you').hidden = false; $('you').querySelector('.you-body').scrollTop = 0; log('open', { panel: 'you' }); showYou(); }
 async function showYou() {
-  const all = await rideList(true); const from = () => { $('you').hidden = false; };
-  $('you-stats').hidden = !all.length; $('rides-open').hidden = !all.length;
-  $('you-rides').replaceChildren(...(all.length ? all.slice(0, 3).map((r) => rideRow(all, r, from)) : [el('li', 'hint', NORIDES)]));
-  showTrips(all); if (window.showRoutes) showRoutes();
+  const every = await rideList(true); const all = ofWhat(every); const from = () => { $('you').hidden = false; };
+  $('you-stats').hidden = !every.length; $('you-stats').classList.toggle('none', !all.length); $('rides-open').hidden = !every.length;
+  $('you-rides').replaceChildren(...(all.length ? all.slice(0, 3).map((r) => rideRow(every, r, from)) : [el('li', 'hint', every.length ? 'None of these yet.' : NORIDES)]));
+  showTrips(every); if (window.showRoutes) showRoutes();
   $('you-places').replaceChildren(...(S.saved.length ? [...S.saved].sort(order).slice(0, 4).map(placeRow) : [el('li', 'hint', 'Home, work and anywhere else you go a lot.')])); $('saved-open').textContent = S.saved.length ? 'See all' : 'Add';
   if (!all.length) return;
   for (const b of $('you-span').children) b.classList.toggle('on', b.dataset.v === SET.span);
@@ -1444,7 +1459,7 @@ async function showYou() {
   const far = Math.max(0, ...list.map((r) => r.metres)); const days = new Set(list.map((r) => new Date(r.t).toDateString())).size; const secs = sumOf(list, 'secs');
   $('you-tiles').replaceChildren(...[[secs < 3600 ? `${Math.round(secs / 60)}` : `${Math.round(secs / 360) / 10}`, secs < 3600 ? 'minutes' : 'hours'], [kmOf(far), 'longest, km'], [days, days === 1 ? 'day out' : 'days out']].map(([b, t]) => { const d = el('div'); d.append(el('b', '', String(b)), el('small', '', t)); return d; }));
   $('you-map').hidden = !list.length; if (!list.length) return;
-  $('you-map-text').textContent = list.length === 1 ? 'See it on the map' : `See all ${list.length} on the map`; $('you-map').onclick = () => showRides(list, SPANS[SET.span], from); mapCard($('you-map'), list);
+  $('you-map-text').textContent = list.length === 1 ? 'See it on the map' : `See all ${list.length.toLocaleString('en-GB')} on the map`; $('you-map').onclick = () => showRides(list, SPANS[SET.span], from); mapCard($('you-map'), list);
 }
 // the shape of everywhere you've been, until the picture with the map under it is ready (mapcard.js)
 function drawRides(btn, list) {
@@ -1476,6 +1491,9 @@ function dockOpen(on) {
 }
 function fillMore() {
   $('loop-sub').textContent = `Back where you started · ${{ fixie: 'Bike', ebike: 'E-bike', walk: 'Walking' }[SET.mode]}, ${STYLE[SET.goal].toLowerCase()}`;
+  // where you usually go about now, if your own server knows (suggest.js), less the one already on the card
+  const me = S.me && SET.sugs && { lat: S.me.la, lon: S.me.lo }; const l = (me ? usually(new Date(), me, S.saved) : []).filter((p) => $('sug').hidden || $('sug-name').textContent !== p.name); $('sug-sec').hidden = !l.length;
+  $('sug-list').replaceChildren(...l.map((p) => { const li = el('li'); const b = el('button'); b.type = 'button'; const i = el('span', 'hit-ico saved'); i.append(icon(CAT_IC[p.cat] || 'star')); const w = el('span', 'hit-words'); w.append(el('b', '', p.name), el('small', '', `${p.why} · ${fmtKm(p.metres)}`)); b.append(i, w); b.onclick = () => { log('tap', { b: 'usually' }); dockOpen(false); S.from = null; S.stops = []; S.to = { name: p.name, kind: 'Saved', cat: p.cat, lat: p.lat, lon: p.lon }; plan(); }; li.append(b); return li; }));
 }
 for (const b of $('loop-mins').children) b.onclick = () => {
   const a = start(); if (!a) { toast(DESK ? 'Set where home is, or let this page know where you are' : 'Waiting for your location'); N.ask(); return; }
@@ -1608,7 +1626,7 @@ function offLoad(k) {
       const parts = await Promise.all(kept.files.map(async (f) => { const r = await fetch(`${DATAPATH}${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.blob(); }));
       const r = await offCall(k === 'route' ? 'loadRoute' : 'loadPlaces', new Blob(parts));
       if (r.out.error) throw new Error(r.out.error);
-      OFF.loaded[k] = r.out; log('data loaded', { k, ms: Math.round(performance.now() - t), stamp: r.out.stamp }); return true;
+      OFF.loaded[k] = r.out; log('data loaded', { k, ms: Math.round(performance.now() - t), stamp: r.out.stamp, knows: r.out.knows }); if (k === 'route' && window.srvLearned) await srvLearned(); return true;
     } catch (e) { log('data load failed', { k, e: String(e) }); return false; } finally { OFF.loading[k] = null; }
   })();
   return OFF.loading[k];
@@ -1644,11 +1662,13 @@ async function offBeen() {
   if (OFF.beenAt) return true;
   if (!(await offLoad('route'))) return false;
   if (!OFF.beenBusy) OFF.beenBusy = (async () => {
-    const list = await rideList(); const r = await offCall('been', { tracks: list.map((x) => trackOf(x.line)), ways: [...WAYS.on].join(','), rough: list.filter((x) => !WAYS.did[x.id]).map((x) => trackOf(x.line)) }); waysPast();
+    const list = beenFrom(await rideList()); const r = await offCall('been', { tracks: list.map((x) => trackOf(x.line)), ways: [...WAYS.on].join(','), rough: list.filter((x) => !WAYS.did[x.id]).map((x) => trackOf(x.line)) }); waysPast();
     OFF.beenAt = Date.now(); log('your streets', { rides: list.length, streets: r.out && r.out.streets, ms: r.ms }); return true;
   })().finally(() => { OFF.beenBusy = null; });
   return OFF.beenBusy;
 }
+// the rides to match: all of them, or if the map data already has your rides in it, only the ones since
+function beenFrom(l) { l = onFoot(l); if (!window.srvKnows || !srvKnows()) return l; const d = /^(\d{4})(\d\d)(\d\d)/.exec(OFF.loaded.route.stamp || ''); const since = d ? Date.UTC(+d[1], d[2] - 1, +d[3]) - 2 * 86400000 : 0; return l.filter((r) => r.t > since); }
 async function offVisit(pts, id) {
   if (!(await offBeen())) return null;
   const line = slimLine(pts.map(([la, lo]) => [lo, la])); const r = await offCall('visit', trackOf(line)); OFF.beenAt = Date.now(); if (id && r.out && r.out.way !== undefined) wayKeep(id, r.out.way); return r.out;
@@ -1659,7 +1679,7 @@ const WAYS = (() => { let k = {}; try { k = JSON.parse(localStorage.getItem(WAYK
 function wayKeep(id, keys) { WAYS.did[id] = 1; for (const k of (keys || '').split(',')) if (k) WAYS.on.add(k); clearTimeout(WAYS.t); WAYS.t = setTimeout(() => { try { localStorage.setItem(WAYKEY, JSON.stringify({ did: WAYS.did, on: [...WAYS.on].join(',') })); } catch (e) { log('ways not kept', { e: String(e) }); } }, 400); }
 async function waysPast() {
   if (WAYS.busy) return; WAYS.busy = true; let n = 0;
-  try { for (const x of await rideList()) { if (WAYS.did[x.id] || !x.line.some(inside)) continue; if (S.nav) break; const r = await offCall('way', trackOf(x.line)); if (typeof r.out !== 'string') break; wayKeep(x.id, r.out); n++; await new Promise((ok) => setTimeout(ok, 60)); } } finally { WAYS.busy = false; }
+  try { for (const x of beenFrom(await rideList())) { if (WAYS.did[x.id] || !x.line.some(inside)) continue; if (S.nav) break; const r = await offCall('way', trackOf(x.line)); if (typeof r.out !== 'string') break; wayKeep(x.id, r.out); n++; await new Promise((ok) => setTimeout(ok, 60)); } } finally { WAYS.busy = false; }
   if (n) { log('ways', { rides: n, streets: WAYS.on.size }); OFF.beenAt = 0; loadStreets(); }     // draw them again, now it knows
 }
 // free the worker's memory after ten minutes of not being used (it reloads in a second or two)
@@ -1811,7 +1831,7 @@ async function boot() {
   const info = JSON.parse(N.info()); S.ver = info.version || 'browser';
   $('version').textContent = `${DESK ? '' : `maps ${S.ver} · `}${REGION.name}${DATA.stamp ? `, map data from ${dateOf(DATA.stamp)}` : ''}`;
   log('boot', { version: S.ver, ms: Date.now() - T0, dark, lite: lite(), saver: SAVER.on, ua: navigator.userAgent.slice(-60) });
-  S.saved = applyEdits([]); quick(); welcome();
+  S.saved = applyEdits(window.srvSaved ? srvSaved() : []); quick(); welcome();
   if (DATA.have) setTimeout(() => { offLoad('route'); offLoad('places'); }, 1500);     // ready before the first plan or search
   opened();
   const was = localStorage.getItem('maps.ver'); if (info.version) { if (was && was !== info.version) toast(`Updated to ${info.version}`, 5000); localStorage.setItem('maps.ver', info.version); }
@@ -1842,7 +1862,7 @@ function browserPhone() {
     const [la, lo] = at.length === 2 && at.every(Number.isFinite) ? at : c ? [c[1], c[0]] : [NaN, NaN];
     if (Number.isFinite(la)) setTimeout(() => { if (!S.me) window.fromPhone('loc', { la, lo, acc: 10, spd: 0, t: Date.now() }); }, 500);
   });
-  return shim;
+  return Object.assign(shim, window.TESTPHONE);     // (what a test wants to answer for itself: test/server.py)
 }
 // opening: your quick places straight away, then show the dock and buttons, already in place
 function booted() { if (!document.documentElement.classList.contains('boot')) return; requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.remove('boot'))); }

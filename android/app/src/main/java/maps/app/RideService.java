@@ -185,6 +185,7 @@ public class RideService extends Service {
         stopForeground(STOP_FOREGROUND_REMOVE); stopSelf();
         Tick t = listener;
         if (t != null) t.tick(Store.obj("type", "end", "id", id, "why", why));
+        Server.flush(this);
         return id;
     }
 

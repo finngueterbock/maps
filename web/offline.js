@@ -27,9 +27,18 @@ function loadRoute(buf) {
   for (let i = 0; i < N; i++) { if (!r.flag[i]) continue; const k = cell(r.lat[i], r.lon[i]); let c = r.grid.get(k); if (!c) r.grid.set(k, (c = [])); c.push(i); }
   r.cell = cell; RT = r; KX = (111195 * Math.cos((head.lat0 || 51.5) * D2R)) / 1e6; KY = 0.111195;
   r.mul = new Float32Array(E).fill(1);     // a multiplier on each edge's cost, for "another way" and round trips
-  r.been = new Uint8Array(head.shapes);     // the streets you've been down: none until the page sends your tracks
+  // the streets you've been down: none until the page sends your tracks, unless the map data was made from your rides (a server of your
+  // own can do that): then it says which you hadn't been down, and its costs already have what they teach in them
+  r.base = null; if (r.bits.some((b) => b & 128)) { r.base = new Uint8Array(head.shapes).fill(1); for (let e = 0; e < E; e++) if (r.bits[e] & 128) r.base[r.shape[e]] = 0; }
+  r.been = r.base ? r.base.slice() : new Uint8Array(head.shapes);
   costs(false, isDark(), 0);     // ready for the first plan
-  return { nodes: N, edges: E, stamp: head.stamp };
+  return { nodes: N, edges: E, stamp: head.stamp, knows: !!r.base };
+}
+// what's been learned since that map data was made: new costs for some of its edges, and streets been down (server/learned.py)
+function learnedOn(buf) {
+  const r = RT; const { head, A } = unpack(buf); if (head.for !== r.head.stamp || head.edges !== r.E) return { error: 'for other map data', for: head.for, here: r.head.stamp };
+  for (let j = 0; j < A.edge.length; j++) { const e = A.edge[j]; r.day[e] = A.day[j]; r.dark[e] = A.dark[j]; }
+  if (!r.base) r.base = new Uint8Array(head.shapes); for (const k of A.been) r.base[k] = 1; r.been.set(r.base); r.drawn = null; r.low = {}; costs(false, isDark(), 0); return { edges: A.edge.length, been: A.been.length, stamp: head.stamp };
 }
 const lat = (i) => RT.lat[i] / 1e6; const lon = (i) => RT.lon[i] / 1e6;
 const edgeU = (e) => RT.from[e];
@@ -730,7 +739,7 @@ function streetsGeo(ks) { return { type: 'FeatureCollection', features: ks.map((
 // ride, so the page keeps the answers; a ride it has none for yet is drawn from the plain matching above.
 const keysOf = (ks) => [...ks].map((k) => midKey(k).toString(36)).join(',');
 function beenSet(o) {
-  const r = RT; const ks = matchTracks(o.tracks); r.been.fill(0); for (const k of ks) r.been[k] = 1; r.drawn = new Uint8Array(r.head.shapes);
+  const r = RT; const ks = matchTracks(o.tracks); if (r.base) r.been.set(r.base); else r.been.fill(0); for (const k of ks) r.been[k] = 1; r.drawn = r.base ? r.base.slice() : new Uint8Array(r.head.shapes);
   if (o.ways) { const K = new Set(o.ways.split(',').map((x) => parseInt(x, 36))); for (let k = 0; k < r.head.shapes; k++) if (K.has(midKey(k))) r.drawn[k] = r.been[k] = 1; }
   if (o.rough && o.rough.length) for (const k of matchTracks(o.rough)) r.drawn[k] = 1; return ks.length;
 }
@@ -764,6 +773,7 @@ onmessage = async (m) => {
     // the pieces arrive as one gzip file; unzipped here, away from the map
     const raw = async () => (args instanceof Blob ? new Response(args.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : args);
     if (op === 'loadRoute') { RT = null; out = loadRoute(await raw()); }
+    else if (op === 'learned') out = RT ? learnedOn(await raw()) : { error: 'no route pack' };
     else if (op === 'loadPlaces') { PL = null; out = loadPlaces(await raw()); }
     else if (op === 'plan' || op === 'loop') { if (RT) useMarks(args); out = !RT ? { error: 'no route pack' } : op === 'plan' ? plan(args) : loop(args); }
     else if (op === 'follow') { if (RT) useMarks({}); out = RT ? followLine(args) : { error: 'no route pack' }; }

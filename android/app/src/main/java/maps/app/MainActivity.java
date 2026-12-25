@@ -136,6 +136,7 @@ public class MainActivity extends Activity implements SensorEventListener {
         shortcuts();
         take(getIntent());
         Updater.schedule(this);
+        Server.flush(this);
         load();
     }
 
@@ -413,6 +414,14 @@ public class MainActivity extends Activity implements SensorEventListener {
         /** The desktop site this build goes with ("" for none), and sending it an encrypted snapshot. */
         @JavascriptInterface public String web() { return BuildConfig.WEB; }
         @JavascriptInterface public void relay(String id, String b64) { Link.send(MainActivity.this, id, b64, r -> push("relay", r.toString())); }
+        /** A server of your own, if you've connected one (Server). Answers come back to the page as "answer", with the number it gave. */
+        @JavascriptInterface public String server() { return Server.status(MainActivity.this); }
+        @JavascriptInterface public void serverJoin(int id, String host, String code) { Server.join(MainActivity.this, id, host, code, r -> push("answer", r.toString())); }
+        @JavascriptInterface public void serverLeave(int id) { Server.leave(MainActivity.this, id, r -> push("answer", r.toString())); }
+        @JavascriptInterface public void serverCall(int id, String method, String path, String body, String rev, int ms) { Server.call(MainActivity.this, id, method, path, body, rev, ms, r -> push("answer", r.toString())); }
+        @JavascriptInterface public void serverGet(int id, String name) { Server.get(MainActivity.this, id, name, r -> push("answer", r.toString())); }
+        @JavascriptInterface public void serverFlush() { Server.flush(MainActivity.this); }
+        @JavascriptInterface public void serverLogs(boolean on) { Server.logs(MainActivity.this, on); }
         @JavascriptInterface public void open(String url) { runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)))); }
     }
 }

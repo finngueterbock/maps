@@ -53,6 +53,10 @@ final class Web {
                 if (!f.getParentFile().equals(Data.dir(c)) || !f.exists()) return nope(404);
                 return file(f, header(r, "Range"));
             }
+            if (path.startsWith("/server/")) {     // what a server of your own has sent, kept here (Server)
+                File f = Server.on(c) ? Server.file(c, path.substring(8)) : null;
+                return f == null || !f.exists() ? nope(404) : file(f, null);
+            }
             InputStream in = c.getAssets().open("web" + path);
             return ok(type(path), in);
         } catch (IOException e) { return nope(404); }

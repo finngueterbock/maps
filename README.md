@@ -2,7 +2,7 @@
 
 # maps
 
-Android app for cycling and walking routes. Routing, search and the map all run on the phone, so it works offline and there's no server to host.
+Android app for cycling and walking routes. Routing, search and the map all run on the phone, so it works offline and there's no server to host. If you want one anyway, [you can add your own](docs/server.md).
 
 I built it because I wanted routes that match how I ride: quiet streets, decent bike lanes, lit roads at night. It's a personal project and the defaults are my taste, but it learns yours as you ride, and it can be built for other cities.
 
@@ -29,6 +29,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - Trips you repeat, Strava style: your times plotted by date and by when you leave, and your speed along the way against your usual
 - Material You colours from your wallpaper, or pick a theme
 - [Desktop site](docs/desktop.md): your rides on a big screen, and longer routes sent to the phone by QR code. No account
+- [Your own server](docs/server.md), if you want it: live sync between phone and desktop, and map data learned from all your rides
 - Battery saver mode with a black screen, on its own switch or with the phone's
 - Several cities in one app: picked by where you are, or by hand in Settings
 - Updates itself from GitHub releases

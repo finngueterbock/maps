@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>maps</title>
+<link rel="stylesheet" href="/door.css">
+</head>
+<body>
+<main>
+  <h1>maps</h1>
+  <div id="qr" role="img" aria-label="QR code to scan with your phone"></div>
+  <p id="say">Scan with your phone's camera.<br>Check the number matches, tap Let it in.</p>
+  <p id="num" aria-live="polite"></p>
+  <button type="button" id="again" hidden>New code</button>
+  <details><summary>No phone connected yet?</summary>
+    <form id="typed"><p>Run <b>pair</b> on the server and type the code.</p><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" aria-label="Code" required><button>Let me in</button></form>
+  </details>
+</main>
+<script src="/vendor/qrcode.js"></script>
+<script src="/door.js"></script>
+</body>
+</html>

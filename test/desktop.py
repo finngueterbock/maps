@@ -5,7 +5,7 @@ routes are planned, pulled about, sent back in a code and opened on the phone; a
     (cd desktop && npx wrangler dev --port 8787) &             # the site, with data in it: see docs/desktop.md
     python test/desktop.py [--shots dir]
 
-Needs Playwright for Python; reading the codes back needs opencv-python-headless (skipped without it)."""
+Needs Playwright for Python; reading the codes back needs pillow and zxing-cpp (skipped without them)."""
 import base64
 import json
 import os
@@ -18,8 +18,8 @@ from playwright.sync_api import sync_playwright
 PHONE, DESK = 'http://localhost:8000', 'http://localhost:8787'
 SHOTS = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
 CITY = sys.argv[sys.argv.index('--city') + 1] if '--city' in sys.argv else 'barcelona'
-try: import cv2; import numpy as np
-except ImportError: cv2 = None
+try: import io, zxingcpp; from PIL import Image
+except ImportError: zxingcpp = None
 bad = 0
 
 
@@ -54,9 +54,8 @@ def put(id, b):
 
 def qr(page):
     """What the code on the screen says, read off a picture of it."""
-    if not cv2: return None
-    im = cv2.imdecode(np.frombuffer(page.locator('.qr').screenshot(scale='css'), np.uint8), cv2.IMREAD_COLOR); im = cv2.resize(im, None, fx=3, fy=3, interpolation=cv2.INTER_NEAREST)
-    return cv2.QRCodeDetector().detectAndDecode(im)[0]
+    if not zxingcpp: return None
+    r = zxingcpp.read_barcodes(Image.open(io.BytesIO(page.locator('.qr').screenshot(scale='css'))).convert('L')); return r[0].text if r else ''
 
 
 def main():

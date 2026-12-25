@@ -9,13 +9,22 @@ function deskPhone() {
     const s = db.transaction('rides').objectStore('rides'); const [keys, vals] = await Promise.all([asked(s.getAllKeys()), asked(s.getAll())]); keys.forEach((k, i) => raws.set(String(k), vals[i]));
   })().catch(() => {});
   const nothing = {}; for (const k of ['battery', 'listen', 'lite', 'say', 'buzz', 'awake', 'dim', 'bright', 'bars', 'log', 'send', 'shareLog', 'dataGet', 'dataStop', 'dataCheck', 'start', 'guide', 'guiding']) nothing[k] = () => {};
+  const mine = window.SERVER; const tags = {}; const say = (id, r, text) => fromPhone('answer', { id, status: r ? r.status : 0, text });     // served by your own server (server/): it's the same site, and this browser's been let in
+  const server = mine ? {
+    server: () => JSON.stringify({ on: true, name: mine.name, host: location.host, has: ['history', 'week', 'saved'] }), serverFlush() {}, serverLogs() {}, serverJoin: null,
+    async serverCall(id, method, path, body, rev, ms) { try { const r = await fetch(path, { method, cache: 'no-store', signal: AbortSignal.timeout(ms), ...(body ? { body } : {}), headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(rev !== '' ? { 'If-Match': rev } : {}) } }); say(id, r, await r.text()); } catch { say(id, null); } },
+    serverSaw(name, r) { tags[name] = r.headers.get('ETag'); },
+    // the browser keeps its own copy, so this only asks if there's a newer one than the page last read
+    async serverGet(id, name) { try { const r = await fetch(`/server/${name}`, { cache: 'no-cache' }); const tag = r.headers.get('ETag'); const was = tags[name]; tags[name] = tag; await r.arrayBuffer(); say(id, { status: r.ok && was === tag ? 304 : r.status }); } catch { say(id, null); } },
+    async serverLeave(id) { try { say(id, await fetch('/v1/devices/me', { method: 'DELETE' })); } catch { say(id, null); } },
+  } : { server: () => '{"on":false}' };
   return {
-    ...nothing, desk: true, opened,
+    ...nothing, ...server, desk: true, opened,
     info: () => '{"version":"","recording":false}', perms: () => '{"location":true,"notify":true,"battery":true}', saver: () => false, stop: () => '', reload() { location.reload(); },
     open(u) { window.open(u, '_blank', 'noopener'); }, data: () => JSON.stringify(window.DEVDATA || { have: false }),
     city(slug, auto) { for (const [k, v] of [['city', slug], ['cityauto', auto ? 1 : 0]]) document.cookie = `${k}=${v}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`; if (slug !== REGION.slug) location.reload(); },
     rides: () => JSON.stringify([...raws.keys()]), ride: (id) => JSON.stringify(raws.has(id) ? unpackRide(raws.get(id)) : []),
-    shareRide(id, r) { const pts = raws.has(id) ? unpackRide(raws.get(id)).filter((p) => Number.isFinite(p.la)) : r.line.map(([lo, la]) => ({ lo, la })); saveFile(`ride-${id}.gpx`, gpxOf(pts, id, r && r.mode === 'walk' ? 'walking' : 'cycling')); },
+    async shareRide(id, r) { let raw = raws.has(id) ? unpackRide(raws.get(id)) : null; if (!raw && mine && r.src === 'app') raw = await fetch(`/v1/rides/${id}`).then((x) => (x.ok ? x.json() : null), () => null); const pts = raw ? raw.filter((p) => Number.isFinite(p.la)) : r.line.map(([lo, la]) => ({ lo, la })); saveFile(`ride-${id}.gpx`, gpxOf(pts, id, r && r.mode === 'walk' ? 'walking' : 'cycling')); },
     // only when asked: the browser puts its own question first
     ask() { if (navigator.geolocation) navigator.geolocation.getCurrentPosition((p) => fromPhone('loc', { la: p.coords.latitude, lo: p.coords.longitude, acc: p.coords.accuracy, t: Date.now() }), () => toast("This browser won't say where you are"), { timeout: 15000, maximumAge: 60000 }); },
     // all of your rides, in place of what was here

@@ -50,6 +50,9 @@ jobs:
           timeout 30 sh -c 'until curl -fs localhost:8000/ >/dev/null; do sleep 1; done'
           python test/page.py http://localhost:8000 --shots shots
 
+      - name: Server
+        run: python test/server.py --city liechtenstein --api
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
