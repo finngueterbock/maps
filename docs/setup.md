@@ -44,20 +44,22 @@ Each file in [`regions/`](../regions) is a city in the app. Add yours on GitHub 
 
 You may want to look at [`taste.json`](../taste.json) too. It's set up for someone who likes quiet streets and bike lanes and doesn't mind a few extra minutes for them. [docs/routing.md](routing.md) explains each number.
 
-## 4. The first release
+## 4. The maps, then the app
 
-**Actions**, **Release**, **Run workflow**, **Run workflow**.
-
-It takes about 5 minutes a city. For each one it:
+**Actions**, **Cities**, **Run workflow**. It makes the map of every city in `regions/`, up to six at a time, or only the ones you name. A big city takes about 5 minutes. For each one it:
 
 1. downloads the OpenStreetMap extract and builds the routing and search data,
 2. cuts the map tiles for the region out of the Protomaps world map,
-3. and once they're all done, builds the app, signed with your key, and
-4. publishes a release called *Build N, your cities*, with `maps.apk` and the data files.
+3. checks that it plans and searches, and
+4. publishes it as a release called *Map of (your city)*. Once they're all done it updates the list the app reads, in the release called *The list of cities*.
 
-If it stops at **Signing key**, the secrets from step 2 aren't there (check their names). Anything else: open the failed step to see why, and see [Troubleshooting](#troubleshooting).
+If one city fails, the others are still published, and the list keeps that city's last map.
 
-Old releases are tidied away automatically: the newest three are kept.
+Then **Release**, **Run workflow**. It builds the app, signed with your key, and publishes it as *Build N*, with `maps.apk`. If it stops at **Signing key**, the secrets from step 2 aren't there (check their names). If it stops at **The cities**, run Cities first.
+
+Anything else: open the failed step to see why, and see [Troubleshooting](#troubleshooting).
+
+Old releases are tidied away: the newest three of the app and two of each map are kept. Leave the one called `cities` alone.
 
 ## 5. Install it
 
@@ -73,9 +75,9 @@ Android may warn that the app is from an unknown developer, or offer to scan it 
 
 **The map data** is checked when the app opens. A newer one downloads in the background on Wi-Fi, only the files that changed (off Wi-Fi it waits, or tap **Download now**), and goes on the next time the app opens (or straight away from Settings, **Map data**, **Use it now**).
 
-To publish a change, run the Release workflow again. If you only changed the app (the `web/` or `android/` folders), pick **reuse the latest release's** for the map data: it's much quicker, and phones don't download the map again.
+The maps and the app are published separately. Changed `web/` or `android/`? Run **Release**. Changed `regions/`, `pipeline/` or `taste.json`? Run **Cities**. If a change needs both, run Cities first.
 
-To refresh the map every month by itself, uncomment the `schedule:` lines at the top of [`.github/workflows/release.yml`](../.github/workflows/release.yml).
+**Cities** also runs by itself on the 2nd of each month. To stop that, take out the `schedule:` lines in [`.github/workflows/cities.yml`](../.github/workflows/cities.yml). (GitHub pauses schedules in a repo with no activity for 60 days, and emails you first.)
 
 ## More than one person, or more than one city
 

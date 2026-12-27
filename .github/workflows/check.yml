@@ -32,6 +32,9 @@ jobs:
           curl -fsSL "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP" pmtiles
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
+      - name: Pipeline
+        run: python test/pipeline.py
+
       - name: Data for the test regions
         run: |
           for r in liechtenstein monaco; do

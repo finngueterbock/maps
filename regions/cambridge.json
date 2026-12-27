@@ -1,0 +1,14 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Cambridge",
+  "slug": "cambridge",
+  "country": "GB",
+  "extract": "https://download.geofabrik.de/europe/united-kingdom/england/cambridgeshire-latest.osm.pbf",
+  "_bbox": "The city and the villages around it.",
+  "bbox": [0.0, 52.09, 0.29, 52.31],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "left",
+  "official_routes": "Cycleway|Greenway|Busway|Cambridge signed cycle routes",
+  "tiles_maxzoom": 15
+}

@@ -1,0 +1,14 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Cardiff",
+  "slug": "cardiff",
+  "country": "GB",
+  "extract": "https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf",
+  "_bbox": "The city, Penarth, Barry, Caerphilly and Pontypridd.",
+  "bbox": [-3.4, 51.37, -3.05, 51.61],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "left",
+  "official_routes": "^(CW\\d+|CC|ET|RT|8)$|Taff Trail|Cross City|Port Road Cycleway|Cardiff Bay Trail",
+  "tiles_maxzoom": 15
+}

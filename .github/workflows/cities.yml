@@ -1,0 +1,138 @@
+# Builds the maps, a job for each city in regions/, and publishes each as a release of its own (map-<city>-<date>). Then it puts
+# them in cities.json, in the release called "cities": the list the app reads, so new cities and newer maps need no new app.
+#
+# Run it from the Actions tab ("Cities", then "Run workflow"), for every city or the ones you name. It also runs once a month.
+name: Cities
+
+on:
+  workflow_dispatch:
+    inputs:
+      cities:
+        description: Which cities (their slugs, with spaces between), or all
+        default: all
+  schedule:
+    - cron: '23 4 2 * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cities
+  cancel-in-progress: false
+
+env:
+  PMTILES_VERSION: 1.31.2
+  KEEP_MAPS: 2     # of each city: the one in the list, and the one before it for phones part of the way through a download
+
+jobs:
+  which:
+    runs-on: ubuntu-latest
+    outputs:
+      cities: ${{ steps.list.outputs.cities }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: list
+        env:
+          WANT: ${{ inputs.cities || 'all' }}
+        run: |
+          cities=$(python3 tools/city_list.py regions "$WANT")
+          echo "cities=$cities" >> "$GITHUB_OUTPUT"
+
+  map:
+    needs: which
+    name: ${{ matrix.city.slug }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false     # one city's trouble is no reason to stop the others
+      max-parallel: 6      # Geofabrik and Protomaps are free: go easy on them
+      matrix:
+        city: ${{ fromJSON(needs.which.outputs.cities) }}
+    env:
+      SLUG: ${{ matrix.city.slug }}
+      FILE: ${{ matrix.city.file }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install -r pipeline/requirements.txt
+          curl -fsSL "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP" pmtiles
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+
+      - name: Keep the terrain tiles between runs
+        uses: actions/cache@v6
+        with:
+          path: .cache/terrain
+          key: terrain-${{ matrix.city.slug }}-${{ hashFiles(matrix.city.file) }}
+
+      - name: Routing and search data
+        run: python pipeline/build.py "$FILE"
+
+      - name: Map tiles
+        run: tools/tiles.sh "out/data/$SLUG"
+
+      - name: Data list
+        run: python tools/manifest.py "out/data/$SLUG"
+
+      - name: Check it plans and searches
+        run: node test/router.mjs "out/data/$SLUG" --basics
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          stamp=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['stamp'])" "out/data/$SLUG/data.json"); tag="map-$SLUG-$stamp"
+          mkdir -p out/release made
+          for x in "out/data/$SLUG"/*; do cp "$x" "out/release/$SLUG-$(basename "$x")"; done
+          python3 tools/city_list.py entry "out/data/$SLUG" "$tag" > "made/$SLUG.json"
+          name=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['name'])" "made/$SLUG.json")
+          printf 'The map of %s, for the app to download. The app itself is in [the latest release](../../releases/latest).\n\n© OpenStreetMap contributors, ODbL. Other credits in NOTICE.md.\n' "$name" > "$RUNNER_TEMP/notes.md"
+          # never the latest release: that's the app, which updates itself from it
+          gh release create "$tag" out/release/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Map of $name, $stamp" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: made-${{ matrix.city.slug }}
+          path: made
+          retention-days: 3
+
+  list:
+    needs: map
+    if: ${{ !cancelled() && needs.which.result != 'failure' }}     # with the cities that worked, if some didn't
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: made-*
+          path: made
+
+      - name: The list of cities
+        run: |
+          if gh release view cities >/dev/null 2>&1; then
+            if gh release view cities --json assets -q '.assets[].name' | grep -qx cities.json; then gh release download cities -p cities.json -O old.json; fi     # failing here is right: without the old list, cities not built now would vanish
+          else
+            gh release create cities --target "$GITHUB_SHA" --title "The list of cities" --notes "What the app offers, and where each map is. Made by the Cities workflow." --latest=false
+          fi
+          mkdir -p made; python3 tools/city_list.py merge old.json made regions > cities.json
+          python3 -c "import json; l=json.load(open('cities.json')); assert l, 'no cities'; print(len(l), 'cities:', ', '.join(c['name'] for c in l))"
+          gh release upload cities cities.json --clobber
+
+      - name: Tidy old maps
+        run: |
+          python3 tools/city_list.py releases cities.json | while IFS="$(printf '\t')" read -r slug tag; do
+            gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | grep -E "^map-$slug-[0-9]{8}-[0-9]{4}$" | sort -r | tail -n +$((KEEP_MAPS + 1)) |
+              while read -r old; do [ "$old" = "$tag" ] || { echo "removing $old"; gh release delete "$old" --cleanup-tag --yes; }; done
+          done

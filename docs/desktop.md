@@ -23,7 +23,7 @@ Needs a domain on Cloudflare, `gh` and Node.
    gh variable set MAPS_WEB -b https://maps.example.org
    ```
 
-After later releases, run `tools/deploy-desktop.sh` again. For changes to the page only, add `--page`.
+After later releases, or when there are newer maps, run `tools/deploy-desktop.sh` again. For changes to the page only, add `--page`. It puts every city online: for only some, `CITIES="london cardiff" tools/deploy-desktop.sh`.
 
 ## Privacy
 

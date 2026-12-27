@@ -1,0 +1,31 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Manchester",
+  "slug": "manchester",
+  "country": "GB",
+  "extract": "https://download.geofabrik.de/europe/united-kingdom/england/greater-manchester-latest.osm.pbf",
+  "_bbox": "All of Greater Manchester.",
+  "bbox": null,
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "left",
+  "official_routes": "TfGM|(?<!Lancashire )Cycleway|Fallowfield Loop|Greenway|Loopline|Middlewood Way",
+  "tiles_maxzoom": 15,
+  "networks": [
+    {
+      "name": "TfGM cycle routes",
+      "url": "https://odata.tfgm.com/opendata/downloads/CycleMaps/Cycle_Routes.zip",
+      "licence": "Open Government Licence v3.0",
+      "credit": "Contains Transport for Greater Manchester data. Contains OS data © Crown copyright and database right 2026",
+      "field": "route_type_desc",
+      "as": {
+        "On road route - light segregation": "track",
+        "On road - segregated cycle lane": "track",
+        "On road - quiet route": "signed",
+        "Off road route - traffic free": "signed",
+        "Off road route - shared use footways": "signed",
+        "Off road route - canal towpath": "signed"
+      }
+    }
+  ]
+}

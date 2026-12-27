@@ -53,6 +53,7 @@ pip install playwright && python -m playwright install chromium
 python test/page.py http://localhost:8000     # the page end to end in a headless phone-sized browser
 python test/page.py http://localhost:8000 --shots shots/    # and screenshots
 python test/page.py http://localhost:8000 --repeats          # just the trips you repeat, on made-up rides (20 seconds)
+python test/page.py http://localhost:8000 --cities           # just changing, downloading and deleting cities
 python test/page.py --shots shots/ --pictures "Camden Town" "Tate Modern"    # the pictures for the README, between two places
 ```
 
@@ -70,13 +71,14 @@ With nothing set, it's signed with your Android debug key, has the id `local.map
 
 | Variable | Default | What |
 |---|---|---|
-| `MAPS_REPO` | none | `owner/name` on GitHub: data and updates from its latest release |
-| `MAPS_DATA_URL` | from `MAPS_REPO` | anywhere else to download the data, `version.json` and `maps.apk` from (ending in `/`) |
+| `MAPS_REPO` | none | `owner/name` on GitHub: maps and updates from its releases |
+| `MAPS_DATA_URL` | from `MAPS_REPO` | one other place to download everything from: the maps, `version.json` and `maps.apk` (ending in `/`). The cities are then the ones built into the app |
+| `MAPS_RELEASES_URL` | from `MAPS_REPO` | the folder the map releases are in, to try the list of cities: `cities/cities.json`, and a folder for each release |
 | `MAPS_APP_ID` | `local.maps.app` | the Android application id |
 | `MAPS_VERSION` | `1` | the build number (updates go to higher numbers only) |
 | `MAPS_KEYSTORE`, `MAPS_STORE_PASS` | debug key | the signing key file and its password (alias `maps`, or set `MAPS_KEY_ALIAS` and `MAPS_KEY_PASS`) |
 
-The build copies `web/` into the app, and a list of the cities built in `out/data` (or the ones in `regions/` if there's no data built).
+The build copies `web/` into the app, and a list of cities: `out/cities.json` if there is one (the Release workflow downloads it), or the ones built in `out/data`, or the ones in `regions/`.
 
 ### On the emulator, with data from your computer
 

@@ -381,8 +381,13 @@ public class MainActivity extends Activity implements SensorEventListener {
             Store.send(MainActivity.this, kind, name, data);
         }
         @JavascriptInterface public String data() { return Data.status(MainActivity.this); }
-        @JavascriptInterface public void dataGet() {
-            Data.get(MainActivity.this, true);
+        @JavascriptInterface public void dataGet() { cityGet(Data.city(MainActivity.this)); }
+        @JavascriptInterface public String cities() { return Data.forPage(MainActivity.this); }
+        @JavascriptInterface public void citiesCheck() { Data.refreshSoon(MainActivity.this); }
+        @JavascriptInterface public boolean cityDelete(String slug) { return Data.remove(MainActivity.this, slug); }
+        /** Download a city's map, to have ready: it doesn't change the one in use. */
+        @JavascriptInterface public void cityGet(String slug) {
+            Data.get(MainActivity.this, slug, true);
             if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)     // how far it's got shows there
                 runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 3));
         }

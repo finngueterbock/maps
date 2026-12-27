@@ -22,7 +22,15 @@ What the pipeline writes to `out/data/<city>`, and the app downloads into `files
 }
 ```
 
-The app downloads the latest release's `data.json`, then each file whose `sha256` differs from the one it has. `stamp` (UTC, `YYYYMMDD-HHMM`) tells it whether the data is newer.
+The app downloads `data.json` from the city's release, then each file whose `sha256` differs from the one it has. `stamp` (UTC, `YYYYMMDD-HHMM`) tells it whether the data is newer.
+
+## `cities.json`
+
+The list of cities, in the release called `cities` (made by `tools/city_list.py`). For each: what's in its `region.json`, and
+
+- `built`, `bytes`: when the map was made and how big it is
+- `release`: the release its files are in, `map-<slug>-<built>`
+- `format`: how the data is laid out, 1 now. The app leaves out cities with a higher one than it knows (`FORMAT` in `Data.java`), so if a change would break older apps, raise both.
 
 ## `region.json`
 

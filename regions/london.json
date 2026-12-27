@@ -2,6 +2,7 @@
   "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
   "name": "London",
   "slug": "london",
+  "country": "GB",
   "extract": "https://download.geofabrik.de/europe/united-kingdom/england/greater-london-latest.osm.pbf",
   "_bbox": "Optional: [west, south, east, north] in degrees, to cut the extract down to. null uses the whole extract.",
   "bbox": null,

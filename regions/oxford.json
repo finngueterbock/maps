@@ -1,0 +1,14 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Oxford",
+  "slug": "oxford",
+  "country": "GB",
+  "extract": "https://download.geofabrik.de/europe/united-kingdom/england/oxfordshire-latest.osm.pbf",
+  "_bbox": "The city, Abingdon, Kidlington and Wheatley.",
+  "bbox": [-1.42, 51.64, -1.09, 51.86],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "left",
+  "official_routes": "^(1?\\d[ab]?|NE)$|A40 Cycle Path",
+  "tiles_maxzoom": 15
+}

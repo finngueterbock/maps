@@ -20,11 +20,12 @@ import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
- * The map data, a set for each city: map tiles, the routing and search packs, bike share docks. Downloaded from the
- * latest release of the project on GitHub (the files listed in the city's data.json, all with the city's name in front),
- * kept in files/data/<city>/, and served to the page under /data/ (see Web). A newer release is fetched into
+ * The map data, a set for each city: map tiles, the routing and search packs, bike share docks. The cities there are come
+ * from cities.json, fetched from the project's releases on GitHub (one is built into the app, for until then), and each says
+ * which release its files are in (the ones listed in its data.json, all with the city's name in front). They're kept in files/data/<city>/, and served to the page under /data/ (see Web). A newer release is fetched into
  * files/data-next/<city>/ beside the one in use, only the files that changed, and swapped in when the app next starts (or
  * straight away, the first time, or when you ask). Each city's data stays on the phone when you change to another. If you've
  * connected a server of your own and it has the city (Server), it comes from there instead, laid out the same way.
@@ -33,6 +34,7 @@ final class Data {
     static volatile boolean busy, stop, paused, wifi;     // paused: waiting for a connection; wifi: for Wi-Fi, as you haven't asked for it
     static volatile long got, size;
     static volatile String error;
+    private static volatile String errorIn = "";     // the city it went wrong for
     private static volatile String fetching = "", waiting = "";     // the city being downloaded (one at a time), and the one to download next
     private static final Object ONE = new Object();
 
@@ -42,11 +44,81 @@ final class Data {
     private static File dir(Context c, String city) { return new File(c.getFilesDir(), "data/" + city); }
     private static File next(Context c, String city) { return new File(c.getFilesDir(), "data-next/" + city); }
     private static SharedPreferences prefs(Context c) { return c.getSharedPreferences("data", Context.MODE_PRIVATE); }
+    private static File list(Context c) { return new File(c.getFilesDir(), "cities.json"); }
     private static boolean have(Context c, String city) { return new File(dir(c, city), "data.json").exists(); }
 
-    /** The cities this build has data for, from its assets: name, slug, box, middle and size of each. */
+    static final int FORMAT = 1;     // how the data's laid out (tools/city_list.py): cities laid out in a newer way need a newer app
+    private static final Pattern SLUG = Pattern.compile("[a-z0-9][a-z0-9-]{0,39}"), RELEASE = Pattern.compile("map-[a-z0-9-]+-[0-9]{8}-[0-9]{4}");
+    private static volatile JSONArray all;     // read for every file the page asks for, so kept
+    /** The cities there are: name, slug, box, middle, size and release of each. The list fetched last, or the one built into the
+     *  app; and any others there's a map of here, so one that's dropped from the list can still be used. */
     static JSONArray cities(Context c) {
-        try (InputStream in = c.getAssets().open("cities.json")) { return new JSONArray(new String(in.readAllBytes(), StandardCharsets.UTF_8)); } catch (Exception e) { return new JSONArray(); }
+        JSONArray a = all; if (a != null) return a;
+        synchronized (Data.class) {
+            if (all != null) return all;
+            JSONArray l = null;
+            try { l = usable(new String(Files.readAllBytes(list(c).toPath()), StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+            if (l == null) try (InputStream in = c.getAssets().open("cities.json")) { l = usable(new String(in.readAllBytes(), StandardCharsets.UTF_8)); } catch (Exception ignored) { }
+            if (l == null) l = new JSONArray();
+            java.util.Set<String> in = new java.util.HashSet<>(); for (int i = 0; i < l.length(); i++) in.add(l.optJSONObject(i).optString("slug"));
+            File[] here = new File(c.getFilesDir(), "data").listFiles(File::isDirectory);
+            if (here != null) for (File d : here) {
+                JSONObject r = in.contains(d.getName()) || !have(c, d.getName()) ? null : read(new File(d, "region.json"));
+                if (r != null && d.getName().equals(r.optString("slug"))) l.put(r);
+            }
+            return all = l;
+        }
+    }
+    /** The cities in a list that this app can use; null if there are none. */
+    private static JSONArray usable(String text) throws Exception {
+        JSONArray in = new JSONArray(text), out = new JSONArray();
+        for (int i = 0; i < in.length(); i++) {
+            JSONObject o = in.optJSONObject(i);
+            if (o != null && SLUG.matcher(o.optString("slug")).matches() && !o.optString("name").isEmpty() && o.optInt("format", 1) <= FORMAT) out.put(o);
+        }
+        return out.length() == 0 ? null : out;
+    }
+    /** Fetch the list of cities, if the one here is older than ms. Not reached: the one here does. */
+    private static void refresh(Context c, long ms) {
+        if (BuildConfig.RELEASES.isEmpty() || Math.abs(System.currentTimeMillis() - prefs(c).getLong("listed", 0)) < ms) return;
+        try {
+            HttpURLConnection h = open(c, BuildConfig.RELEASES + "cities/cities.json", 20000);
+            try {
+                if (h.getResponseCode() != 200) throw new IOException("cities.json: " + h.getResponseCode());
+                byte[] b; try (InputStream in = h.getInputStream()) { b = in.readNBytes(4 << 20); }
+                if (usable(new String(b, StandardCharsets.UTF_8)) == null) throw new IOException("cities.json: no cities in it");
+                File part = new File(list(c).getPath() + ".part"); Files.write(part.toPath(), b);
+                if (!part.renameTo(list(c))) throw new IOException("couldn't keep cities.json");
+                synchronized (Data.class) { all = null; }
+                prefs(c).edit().putLong("listed", System.currentTimeMillis()).apply();
+            } finally { h.disconnect(); }
+        } catch (Exception e) { Store.log(c, "data", "city list not fetched", Store.err(e)); }
+    }
+    static void refreshSoon(Context c) { new Thread(() -> refresh(c, 600000), "city-list").start(); }
+    /** For the page's list: every city, with what's on the phone and any download going on. */
+    static String forPage(Context c) {
+        JSONArray a = cities(c), out = new JSONArray(); String now = city(c);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i); String s = o.optString("slug"); boolean wait = waiting.equals(s), mine = wait || busy && fetching.equals(s);
+            JSONObject here = read(new File(dir(c, s), "data.json")); String at = here == null ? "" : here.optString("stamp"), built = o.optString("built");
+            try {
+                JSONObject x = new JSONObject(o.toString()); long n = 0; File[] fs = here == null ? null : dir(c, s).listFiles(); if (fs != null) for (File f : fs) n += f.length();
+                x.put("have", here != null).put("here", n).put("stamp", at).put("busy", mine).put("paused", wait && paused).put("got", mine ? got : 0).put("size", mine ? size : 0).put("inUse", s.equals(now));
+                x.put("newer", here != null && o.has("release") && built.compareTo(at) > 0 && Server.data(c, s) == null && !new File(next(c, s), "data.json").exists());
+                if (error != null && errorIn.equals(s)) x.put("error", error);
+                out.put(x);
+            } catch (Exception ignored) { }
+        }
+        return out.toString();
+    }
+    /** Take a city's map off the phone. Not the one in use, and rides and places stay. */
+    static synchronized boolean remove(Context c, String city) {
+        if (!SLUG.matcher(city).matches() || about(c, city) == null || city.equals(city(c))) return false;
+        if (city.equals(prefs(c).getString("want", ""))) halt(c);
+        if (busy && fetching.equals(city)) return false;     // still stopping: a second tap does it
+        new File(dir(c, city), "data.json").delete();     // first, so one cut short doesn't look whole
+        wipe(dir(c, city)); wipe(next(c, city)); all = null;
+        Store.log(c, "data", "removed", Store.obj("city", city)); return true;
     }
     /** What the app knows about a city before its data is here (null: not one of them). */
     static JSONObject about(Context c, String city) {
@@ -86,7 +158,7 @@ final class Data {
     static void pick(Context c, String city, boolean auto) {
         if (about(c, city) == null) return;
         boolean same = city.equals(city(c));
-        prefs(c).edit().putString("city", city).putBoolean("auto", auto).apply(); error = null;
+        prefs(c).edit().putString("city", city).putBoolean("auto", auto).apply();
         Store.log(c, "data", "city", Store.obj("city", city, "auto", auto));
         if (!same) apply(c, city);     // the same city: the page is reading its files, so newer ones wait
         checkSoon(c);
@@ -127,11 +199,17 @@ final class Data {
         return Store.obj("have", here != null, "stamp", here == null ? "" : here.optString("stamp"), "bytes", bytes, "busy", mine, "got", got,
             "paused", wait && paused, "wifi", wait && paused && wifi, "size", mine ? size : (there != null && there.has("files") ? (here == null ? toFetch(c, city, there) : 0) : 0),
             "newer", newer && !ready, "newerBytes", newer && there != null ? toFetch(c, city, there) : 0, "ready", ready,
-            "checked", p.getLong("checked:" + city, 0), "error", error, "source", BuildConfig.DATA_URL.isEmpty() ? "" : BuildConfig.DATA_URL).toString();
+            "checked", p.getLong("checked:" + city, 0), "error", errorIn.equals(city) ? error : null, "source", BuildConfig.DATA_URL.isEmpty() ? "" : BuildConfig.DATA_URL).toString();
     }
 
     /** Where a city's files are: a folder's address. A server of your own if it has them, else the project's releases. */
-    private static String from(Context c, String city) { String own = Server.data(c, city); return own != null ? own : BuildConfig.DATA_URL; }
+    private static String from(Context c, String city) { String own = Server.data(c, city); return own != null ? own : project(c, city); }
+    /** The city's own release, as the list has it; without one (a build of your own, say), the place it was built to look. */
+    private static String project(Context c, String city) {
+        JSONObject o = about(c, city); String r = o == null ? "" : o.optString("release");
+        return !BuildConfig.RELEASES.isEmpty() && RELEASE.matcher(r).matches() ? BuildConfig.RELEASES + r + "/" : BuildConfig.DATA_URL;
+    }
+    private static boolean ours(String url) { return !BuildConfig.DATA_URL.isEmpty() && url.startsWith(BuildConfig.DATA_URL) || !BuildConfig.RELEASES.isEmpty() && url.startsWith(BuildConfig.RELEASES); }
     private static final Map<String, String> USING = new java.util.concurrent.ConcurrentHashMap<>();     // where each city's latest list came from: its files come from the same place
     /** The source has changed (a server connected, or not any more): what the last one said is no use. */
     static void forget(Context c) {
@@ -140,18 +218,19 @@ final class Data {
     }
 
     private static HttpURLConnection open(Context c, String url, int read) throws IOException {
-        if (BuildConfig.DATA_URL.isEmpty() || !url.startsWith(BuildConfig.DATA_URL)) return Server.open(c, url, read);
+        if (!ours(url)) return Server.open(c, url, read);
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(10000); h.setReadTimeout(read); h.setUseCaches(false); h.setInstanceFollowRedirects(true);
         return h;
     }
 
     private static JSONObject manifest(Context c, String city) throws Exception {
+        refresh(c, 600000);     // a map moves to a new release each time it's made
         String at = from(c, city);
         try { return manifest(c, city, at); }
         catch (Exception e) {     // your server can't be reached and there's no map here yet: the project's will do for now
-            if (at.equals(BuildConfig.DATA_URL) || BuildConfig.DATA_URL.isEmpty() || have(c, city)) throw e;
-            Store.log(c, "data", "server not there, using the project's", Store.err(e)); return manifest(c, city, BuildConfig.DATA_URL);
+            String theirs = project(c, city); if (at.equals(theirs) || theirs.isEmpty() || have(c, city)) throw e;
+            Store.log(c, "data", "server not there, using the project's", Store.err(e)); return manifest(c, city, theirs);
         }
     }
     private static JSONObject manifest(Context c, String city, String at) throws Exception {
@@ -180,9 +259,9 @@ final class Data {
                 boolean yours = city.equals(prefs(c).getString("want", "")) && prefs(c).getBoolean("asked", false);     // one you asked for is under way or waiting: left alone
                 if (newer && !busy && !yours && city.equals(city(c))) {
                     boolean now = !metered(c); Store.log(c, "data", now ? "newer data, fetching on wi-fi" : "newer data, waiting for wi-fi", Store.obj("stamp", m.optString("stamp")));
-                    get(c, false); if (!now) { size = toFetch(c, city, m); paused = true; wifi = true; }
+                    get(c, city, false); if (!now) { size = toFetch(c, city, m); paused = true; wifi = true; }
                 }
-            } catch (Exception e) { if (city.equals(city(c))) error = String.valueOf(e.getMessage()); Store.log(c, "data", "check failed", Store.err(e)); }
+            } catch (Exception e) { if (city.equals(city(c))) { errorIn = city; error = String.valueOf(e.getMessage()); } Store.log(c, "data", "check failed", Store.err(e)); }
         }, "data-check").start();
     }
 
@@ -190,11 +269,11 @@ final class Data {
         ConnectivityManager cm = c.getSystemService(ConnectivityManager.class); return cm == null || cm.isActiveNetworkMetered();
     }
 
-    /** Fetch the latest data for the city in use: what changed, carrying on from where an earlier try stopped. It goes on in
+    /** Fetch the latest data for a city, the one in use or another to have ready: what changed, carrying on from where an earlier try stopped. It goes on in
      *  the background (see Fetch). If another city is downloading, that one stops first (it carries on from there when it's
      *  asked for again). asked: by you, rather than by itself on Wi-Fi. */
-    static void get(Context c, boolean asked) {
-        String city = city(c);
+    static void get(Context c, String city, boolean asked) {
+        if (about(c, city) == null) return;
         if (waiting.equals(city) && !paused || busy && !stop && fetching.equals(city)) return;
         prefs(c).edit().putString("want", city).putBoolean("asked", asked).commit();
         if (!paused || !waiting.equals(city)) { got = 0; size = 0; }
@@ -210,7 +289,7 @@ final class Data {
     static void resume(Context c) {
         String want = prefs(c).getString("want", "");
         if (want.isEmpty() || busy || Fetch.pending(c, Fetch.MAP)) return;
-        if (want.equals(city(c))) get(c, prefs(c).getBoolean("asked", true)); else prefs(c).edit().remove("want").apply();
+        if (about(c, want) != null) get(c, want, prefs(c).getBoolean("asked", true)); else prefs(c).edit().remove("want").apply();
     }
     static String title(Context c, String city) { JSONObject o = about(c, city); return "Downloading the " + (o == null ? "" : o.optString("name") + " ") + "map"; }
     /** The download itself, on the job's thread. True: the connection failed, so try again in a while. */
@@ -241,7 +320,8 @@ final class Data {
             try (FileOutputStream o = new FileOutputStream(new File(nx, "data.json"))) { o.write(m.toString().getBytes(StandardCharsets.UTF_8)); }
             Store.log(c, "data", "fetched", Store.obj("city", city, "stamp", m.optString("stamp")));
             if (city.equals(pr.getString("want", ""))) pr.edit().remove("want").commit();
-            boolean first = !have(c, city); if (first) apply(c, city);     // the first time: straight into use
+            boolean first = !have(c, city); if (first || !city.equals(city(c))) apply(c, city);     // the first time, or not the one the page is reading: straight into use
+            all = null;
             if (asked) Fetch.note(c, "The " + about(c, city).optString("name") + " map is " + (first ? "ready" : "up to date"), "Tap to open maps");
         } catch (Exception e) {
             boolean cut = "stopped".equals(e.getMessage()), net = !cut && dropped(e);
@@ -249,7 +329,7 @@ final class Data {
             if (net) { waiting = city; paused = true; return true; }
             if (!cut) {
                 if (city.equals(pr.getString("want", ""))) pr.edit().remove("want").commit();
-                if (city.equals(city(c))) error = String.valueOf(e.getMessage());
+                errorIn = city; error = String.valueOf(e.getMessage());
                 if (asked) Fetch.note(c, "The map didn't download", e.getMessage() + ". Tap to try again");
             }
         } finally { busy = false; }

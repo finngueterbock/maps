@@ -21,7 +21,7 @@ if (DESK) (() => {
   document.body.classList.add('desk'); document.title = 'maps on your computer';
   const SYNC = 'maps.synced'; const synced = () => { try { return JSON.parse(localStorage.getItem(SYNC) || 'null'); } catch { return null; } };
   /* ---------- the rail: what there is, down the left ---------- */
-  const PANELS = ['you', 'rides', 'places', 'place-edit', 'again', 'settings', 'find']; const shut = () => { for (const id of PANELS) $(id).hidden = true; document.body.classList.remove('finding'); if (S.viewing) hideRide(); closeMark(); if (S.choose) $('choosing-x').click(); };
+  const PANELS = ['cities', 'you', 'rides', 'places', 'place-edit', 'again', 'settings', 'find']; const shut = () => { for (const id of PANELS) $(id).hidden = true; document.body.classList.remove('finding'); if (S.viewing) hideRide(); closeMark(); if (S.choose) $('choosing-x').click(); };
   const rail = el('nav', 'rail'); rail.id = 'rail'; rail.setAttribute('aria-label', 'maps'); const mark = el('b', 'rail-mark', 'maps'); const facts = el('p', 'rail-say'); const top = el('div', 'rail-top'); const nav = el('div', 'rail-nav');
   const item = (box, ic, name, f) => { const b = el('button'); b.type = 'button'; b.title = name; b.append(icon(ic), el('span', '', name)); b.onclick = f; box.append(b); return b; };
   const phone = item(top, 'phone', 'Get rides', () => getRides()); const look = item(top, 'moon', 'Dark', () => { pickTheme(isDark() ? 'light' : 'dark'); setTimeout(looks, 50); });

@@ -1,0 +1,18 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Bristol and Bath",
+  "slug": "bristol",
+  "country": "GB",
+  "extract": [
+    "https://download.geofabrik.de/europe/united-kingdom/england/bristol-latest.osm.pbf",
+    "https://download.geofabrik.de/europe/united-kingdom/england/gloucestershire-latest.osm.pbf",
+    "https://download.geofabrik.de/europe/united-kingdom/england/somerset-latest.osm.pbf"
+  ],
+  "_bbox": "Three counties meet around Bristol, so three extracts: the city's own stops at its boundary, without Filton's neighbours or Bath.",
+  "bbox": [-2.8, 51.34, -2.29, 51.57],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "left",
+  "official_routes": "Bristol_Cyc|Railway Path|Festival Way|River Avon Trail|Ring Road Path|Two Tunnels",
+  "tiles_maxzoom": 15
+}
