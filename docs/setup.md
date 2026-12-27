@@ -46,9 +46,9 @@ You may want to look at [`taste.json`](../taste.json) too. It's set up for someo
 
 ## 4. The maps, then the app
 
-**Actions**, **Cities**, **Run workflow**. It makes the map of every city in `regions/`, up to six at a time, or only the ones you name. A big city takes about 5 minutes. For each one it:
+**Actions**, **Cities**, **Run workflow**. It makes the map of every city in `regions/`, up to six at a time, or only the ones you name. A big city takes about 5 minutes. First it downloads the OpenStreetMap extracts. If that stops with *Geofabrik can't be reached*, choose **Re-run jobs**: it refuses some of GitHub's machines, and the next one will probably do. Then for each city it:
 
-1. downloads the OpenStreetMap extract and builds the routing and search data,
+1. builds the routing and search data,
 2. cuts the map tiles for the region out of the Protomaps world map,
 3. checks that it plans and searches, and
 4. publishes it as a release called *Map of (your city)*. Once they're all done it updates the list the app reads, in the release called *The list of cities*.

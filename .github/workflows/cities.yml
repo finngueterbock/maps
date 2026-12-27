@@ -38,14 +38,56 @@ jobs:
           cities=$(python3 tools/city_list.py regions "$WANT")
           echo "cities=$cities" >> "$GITHUB_OUTPUT"
 
-  map:
+  # All the downloads from Geofabrik in one job. It refuses some of GitHub's machines (about 1 in 4, in December 2026), whatever
+  # you wait: this way a run on one of those stops here, with nothing half done, and not in a few of the cities.
+  fetch:
     needs: which
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Can this machine reach Geofabrik?
+        run: |
+          curl -fsSIL -o /dev/null --retry 3 --retry-delay 5 --retry-all-errors https://download.geofabrik.de/ || {
+            echo "::error::Geofabrik can't be reached from this GitHub machine. Nothing was changed. Choose Re-run jobs to try again on another."; exit 1; }
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install -r pipeline/requirements.txt
+
+      - name: Map data, cut to each city
+        env:
+          CITIES: ${{ needs.which.outputs.cities }}
+        run: |
+          mkdir -p cuts
+          python3 -c "import json,os; print(*(c['file'] for c in json.loads(os.environ['CITIES'])), sep='\n')" | while read -r f; do
+            python pipeline/build.py "$f" --cut cuts </dev/null || echo "::warning::no map data for $f, so it keeps the map it has"
+          done
+          ls -la cuts; [ -n "$(ls cuts)" ]
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cuts
+          path: cuts
+          compression-level: 0     # they're compressed already
+          retention-days: 3
+
+  map:
+    needs: [which, fetch]
     name: ${{ matrix.city.slug }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false     # one city's trouble is no reason to stop the others
-      max-parallel: 6      # Geofabrik and Protomaps are free: go easy on them
+      max-parallel: 6      # Protomaps is free: go easy on it
       matrix:
         city: ${{ fromJSON(needs.which.outputs.cities) }}
     env:
@@ -73,8 +115,13 @@ jobs:
           path: .cache/terrain
           key: terrain-${{ matrix.city.slug }}-${{ hashFiles(matrix.city.file) }}
 
+      - uses: actions/download-artifact@v7
+        with:
+          name: cuts
+          path: cuts
+
       - name: Routing and search data
-        run: python pipeline/build.py "$FILE"
+        run: python pipeline/build.py "$FILE" --pbf "cuts/$SLUG.osm.pbf"
 
       - name: Map tiles
         run: tools/tiles.sh "out/data/$SLUG"
@@ -105,8 +152,8 @@ jobs:
           retention-days: 3
 
   list:
-    needs: map
-    if: ${{ !cancelled() && needs.which.result != 'failure' }}     # with the cities that worked, if some didn't
+    needs: [fetch, map]
+    if: ${{ !cancelled() && needs.fetch.result == 'success' }}     # with the cities that worked, if some didn't
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}

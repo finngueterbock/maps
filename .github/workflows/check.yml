@@ -35,6 +35,13 @@ jobs:
       - name: Pipeline
         run: python test/pipeline.py
 
+      # kept between runs: Geofabrik refuses some of GitHub's machines, and the tests don't need today's map
+      - id: kept
+        uses: actions/cache/restore@v6
+        with:
+          path: .cache
+          key: test-data-${{ hashFiles('test/*.json') }}
+
       - name: Data for the test regions
         run: |
           for r in liechtenstein monaco; do
@@ -42,6 +49,12 @@ jobs:
             tools/tiles.sh out/data/$r
             python tools/manifest.py out/data/$r
           done
+
+      - uses: actions/cache/save@v6
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: .cache
+          key: ${{ steps.kept.outputs.cache-primary-key }}
 
       - name: Router
         run: node test/router.mjs out/data/liechtenstein

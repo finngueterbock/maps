@@ -3,6 +3,7 @@ docks and a little file about the region. The map tiles are cut separately (tool
 
     python pipeline/build.py regions/london.json   # with taste.json from the top of the repo, into out/data/london
     python pipeline/build.py regions/london.json --pbf my.osm.pbf     # an extract you already have
+    python pipeline/build.py regions/london.json --cut cuts           # only get its map data, cut to size, as cuts/london.osm.pbf for --pbf
 
 Needs Python 3.10+, the packages in pipeline/requirements.txt, and osmium-tool if the region has a bbox to cut to."""
 import argparse
@@ -37,7 +38,7 @@ def download(url, path):
     if os.path.exists(path): return path
     say('downloading', url)
     tmp = path + '.part'
-    for wait in (5, 15, 45, 120, 240, None):     # the network has its moments, some of them minutes long
+    for wait in (5, 15, 45, None):     # the network has its moments: a few goes at it
         try:
             with urllib.request.urlopen(url, timeout=120) as r, open(tmp, 'wb') as f: shutil.copyfileobj(r, f, 1 << 20)
             break
@@ -64,6 +65,7 @@ def merge(pbfs, out):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('region', help='a file from regions/'); ap.add_argument('--taste', default=os.path.join(ROOT, 'taste.json'))
+    ap.add_argument('--cut', metavar='FOLDER', help='only download the extract and cut it to the region, into this folder')
     ap.add_argument('--out', help='default out/data/<the region\'s slug>'); ap.add_argument('--cache', default=os.path.join(ROOT, '.cache'))
     ap.add_argument('--pbf', help='use this extract instead of downloading the one the region names')
     a = ap.parse_args()
@@ -73,6 +75,7 @@ def main():
     if len(pbfs) > 1 and not R.bbox: raise SystemExit('a region with more than one extract needs a bbox')
     if R.bbox: pbfs = [clip(p, R.bbox, a.cache) for p in pbfs]
     pbf = pbfs[0] if len(pbfs) == 1 else merge(pbfs, os.path.join(a.cache, f'merged-{R.slug}.osm.pbf'))
+    if a.cut: os.makedirs(a.cut, exist_ok=True); shutil.copyfile(pbf, os.path.join(a.cut, f'{R.slug}.osm.pbf')); return
 
     say('reading', os.path.basename(pbf))
     o = Read(pbf, R.official, R.drives_on)
