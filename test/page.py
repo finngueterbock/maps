@@ -117,8 +117,10 @@ CLOCK = """(() => { const real = Date.now.bind(Date); let ahead = 0; Date.now = 
         ahead += secs * 1000; fromPhone('loc', { la: y + (off * Math.cos(b)) / 111320, lo: x + (off * Math.sin(b)) / (111320 * Math.cos((y * Math.PI) / 180)), acc: 5, spd, t: Date.now() }); };
       // which side of the route (1 right, -1 left) leads away from it at m, all the way out to `far` metres: a road may double back
       window.awaySide = (m, far) => { const { o, c } = S.nav; const [x, y] = posAt(o.line, c, m); const b = ((bearingOf([x, y], posAt(o.line, c, m + 20)) + 90) * Math.PI) / 180; const d = (k, off) => project(o.line, c, [x + (k * off * Math.sin(b)) / (111320 * Math.cos((y * Math.PI) / 180)), y + (k * off * Math.cos(b)) / 111320], 1, o.line.length).d;
-        const least = (k) => { let q = 1e9; for (let off = 45; off <= far; off += 9) q = Math.min(q, d(k, off)); return q; }; return least(1) >= least(-1) ? 1 : -1; };
-      window.ride = (to, pace = 1) => { const n = S.nav; const v = n.o.metres / n.o.secs / pace; for (let m = n.m; m < to; m += v * 2) put(m, 0, 2, v); }; })()"""
+        const least = (k) => { let q = 1e9; for (let off = 45; off <= far; off += 9) q = Math.min(q, d(k, off)); return q; }; const [x1, x2] = [least(1), least(-1)]; window.awayBy = Math.max(x1, x2); return x1 >= x2 ? 1 : -1; };
+      // the first place from m on where leaving the route really does: walking off it doesn't come near another bit of it
+      window.clearOf = (m, far) => { for (let q = m; q < S.nav.o.metres - 400; q += 40) { awaySide(q, far); if (awayBy > 42) return q; } return m; };
+      window.ride = (to, pace = 1) => { const n = S.nav; const c = n.onfoot ? null : n.o.change; const v = (c ? c.m / c.ride : n.o.metres / n.o.secs) / pace; for (let m = n.m; m < to; m += v * 2) put(m, 0, 2, v); }; })()"""
 
 
 def guiding(p):
@@ -145,6 +147,37 @@ def guiding(p):
     a.E("$('nav-end').click()"); a.w(1500); check('guiding: no errors', not a.errs, a.errs[:3]); a.close()
 
 
+def to_the_bike(p):
+    """a bike trip started early: hanging about and walking to the bike don't count, and it sets off from where you ride"""
+    a = Page(p); _, h, to = two_places(a); a.E('LEARN.on = false')
+    def start():
+        a.loc(h['lat'], h['lon']); a.E("S.to = %s; SET.mode = 'ebike'; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000); a.E("$('go').click()"); a.w(500)
+    a.E(CLOCK); start(); a.E("spoken.length = 0; window.was = S.nav.o; window.t0 = Date.now()")
+    # about for five minutes, then 300 m away from the line on foot, with a few metres of GPS wobble
+    a.E("window.side = awaySide(20, 320); for (let i = 0; i < 300; i++) put(5, (i % 7) - 3, 1, 0.2)"); check('hanging about: still waiting, and says so', a.E("!S.nav.going") and a.vis('set-off')); a.shot('waiting-to-ride')
+    a.E("for (let i = 0; i < 215; i++) put(20, side * (i * 1.4 + (i % 3) * 3), 1, 1.4)"); a.w(500)
+    check('walking to a bike: no new route, nothing said', a.E("!S.nav.going && S.nav.o === was && S.nav.reroutes === 0 && !spoken.length"), a.E("spoken"))
+    check('and the pace is left alone', a.E("S.nav.act === 0 && S.nav.due === 0"))
+    a.E("put(20, side * 420, 1, 0.3); for (let i = 0; i < 20; i++) put(20, side * 420, 1, 0.3)"); check("a jump in the GPS isn't riding", a.E("!S.nav.going"))
+    a.E("for (let i = 0; i < 60; i++) put(20, side * 300, 1, 0)"); a.E("for (let i = 1; i <= 18; i++) put(20, side * (300 + i * 5), 1, 5)"); a.g.wait_for_function("S.nav.o !== was", timeout=30000); a.w(300)
+    check('riding: a route from there, not as leaving the last one', a.E("S.nav.going && S.nav.reroutes === 0 && S.nav.first === S.nav.o && !spoken.includes('Rerouting') && spoken.length > 0") and not a.vis('set-off'), a.E("spoken"))
+    a.E("ride(S.nav.m + 400)"); check('the arrival time goes by the ride', a.E("Math.abs(paceNow(S.nav) - 1) < 0.05"), a.E("paceNow(S.nav)"))
+    a.E("$('nav-end').click()"); a.w(1500); a.E("$('done-skip').click()"); a.w(300)
+    # a new route part way along "Another way" is the one most like it, not whichever else has that name
+    a.loc(h['lat'], h['lon']); a.E("S.to = %s; SET.mode = 'fixie'; plan()" % json.dumps(dict(name='There', kind='Pin', lat=to['lat'], lon=to['lon']))); a.g.wait_for_function("S.res && S.res.options", timeout=30000)
+    x = a.E("(() => { const os = S.res.options.map((o) => ({ ...o, name: 'Another way' })); const on = (o, i = 1) => sameKind(os, { o: { ...o, name: 'Another way' }, i }); const far = { line: os[0].line.map(([x, y]) => [x + 0.2, y]) }; const named = S.res.options; return [os.length, os.every((o) => on(o) === o || same2(on(o), o)), on(far) === os[0], sameKind(named, { o: named[named.length - 1], i: 1 }).name === named[named.length - 1].name]; function same2(p, q) { return Math.abs(p.metres - q.metres) < 0.1 * q.metres; } })()")
+    check('Another way: a new route carries on with it', x[0] > 1 and all(x[1:]), x)
+    # start now, by hand; and resuming keeps it
+    start(); a.E("window.was = S.nav.o; for (let i = 0; i < 120; i++) put(20, awaySide(20, 200) * i * 1.4, 1, 1.4)"); check('Start now is there', a.vis('set-off') and a.E("!S.nav.going")); a.E("$('set-off').click()"); a.g.wait_for_function("S.nav.o !== was", timeout=30000); check('Start now: a route from here', a.E("S.nav.going") and not a.vis('set-off'))
+    a.E("$('nav-end').click()"); a.w(1200)
+    # what's kept of a recording: the ride, not the walk to it; and a slow start by bike stays, a hill counting as riding
+    t = a.E("""(() => { const mk = (parts) => { let t = 1e12; let y = 0; const l = []; for (const [secs, v] of parts) for (let i = 0; i < secs; i++) { t += 1000; y += v; l.push({ t, la: REGION.centre[1] + y / 111195, lo: REGION.centre[0], acc: 5, spd: v }); } return l; };
+      const s = (l, m) => { const r = rideOnly(l, m); return Math.round((r[r.length - 1].t - r[0].t) / 1000); };
+      return [s(mk([[240, 1.4], [60, 0], [600, 5]]), 'ebike'), s(mk([[240, 1.4], [600, 5]]), 'walk'), s(mk([[180, 2.4], [600, 5]]), 'fixie'), s(mk([[600, 5], [100, 0], [300, 1.4]]), 'fixie'), ridingFrom(mk([[900, 1.9]])), ridingFrom(mk([[60, 0], [120, 2.4]]))]; })()""")
+    check('kept: the ride without the walk to it, and no less', 595 <= t[0] <= 612 and t[1] == 839 and t[2] == 779 and t[3] == 999 and t[4] == -1 and 45 <= t[5] <= 62, t)
+    check('to the bike: no errors', not a.errs, a.errs[:3]); a.close()
+
+
 def walks_and_marks(p):
     """an e-bike there with the end on foot, bad roads and junctions kept away from, and slow zones"""
     a = Page(p); _, h, to = two_places(a); a.loc(h['lat'], h['lon']); a.E('LEARN.on = false')      # or the rides made here would change the routes under it
@@ -161,7 +194,7 @@ def walks_and_marks(p):
     a.E("byAt = Date.now(); navMore(true)"); a.w(400); check('Walk now, in place of Fastest and Best', a.vis('nm-walk') and not a.vis('nm-fast')); a.shot('walk-pane'); a.E("navMore(false); byAt = Date.now() + 9e9")
     a.E(f"ride({m} - 100)"); check('still riding just before the spot', a.E("!S.nav.onfoot")); a.E(f"ride({m} + 30)"); a.w(200)
     check('told to leave the bike, once', a.E("S.nav.onfoot && spoken.filter((t) => /^Leave the bike here/.test(t)).length === 1"), a.E("spoken.filter((t) => /bike/.test(t))"))
-    a.E("window.was = S.nav.o; { const m = S.nav.m; const k = awaySide(m, 144); for (let i = 1; i <= 16; i++) put(m, k * i * 9, 2, 1.4); window.still = () => { if (S.nav.o === was) put(m, k * 144, 2, 0); }; }")
+    a.E("ride(clearOf(S.nav.m, 144)); window.was = S.nav.o; { const m = S.nav.m; const k = awaySide(m, 144); for (let i = 1; i <= 16; i++) put(m, k * i * 9, 2, 1.4); window.still = () => { if (S.nav.o === was) put(m, k * 144, 2, 0); }; }")
     for _ in range(60):     # the phone keeps saying where it is, so a try that comes to nothing is followed by another
         if a.E("S.nav.o !== was"): break
         a.w(500); a.E("still()")
@@ -377,7 +410,7 @@ with sync_playwright() as p:
     if '--cities' in sys.argv: cities(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--options' in sys.argv: options(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     repeats(p)
-    if not ONLY: options(p); guiding(p); walks_and_marks(p); learning(p)
+    if not ONLY: options(p); guiding(p); to_the_bike(p); walks_and_marks(p); learning(p)
     if ONLY: print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     a = Page(p)
     check('opens with no errors', not a.errs, a.errs[:3])

@@ -115,6 +115,7 @@ To see the page's console and inspect it, open `chrome://inspect` in Chrome on t
 | Search | `find()` in `web/offline.js`, and the index in `pipeline/places.py` |
 | The plan sheet, guiding, the done card | `web/maps.js`, `web/index.html` |
 | The arrival time and new routes on the way | `countPace()`, `navStep()` and `reroute()` in `web/maps.js`; `python test/page.py --guiding` checks them |
+| Waiting to ride: a bike trip starts when you ride, not while you stand about or walk to the bike | `waiting()` and `setOff()` in `web/maps.js`, `ridingFrom()` and `rideOnly()` in `web/repeats.js`; `to_the_bike()` in `test/page.py` checks them |
 | Learning from rides | `web/learn.js` for which rides count, `learnFrom()` in `web/offline.js` for what they teach; `python test/page.py --learning` checks it |
 | Bad roads, junctions and slow zones | `web/marks.js`, and `useMarks()` in `web/offline.js` for what they do to a plan |
 | Ride, then walk | `web/walkon.js`, and `planBy()` in `web/offline.js`; `python test/page.py --marks` checks both |

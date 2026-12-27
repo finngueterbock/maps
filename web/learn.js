@@ -30,7 +30,7 @@ async function learnRide(id, pts, meta, first) {
   try { return await learnOne(id, pts, meta, first); } finally { learningNow.delete(id); }
 }
 async function learnOne(id, pts, meta, first) {
-  const p = trimEnds(pts); if (p.length < 20) return null; const how = lesson(meta || {}, first); if (!(await offLoad('route'))) return null; await offBeen(); await learnReady();
+  const how = lesson(meta || {}, first); const p = rideOnly(trimEnds(pts), how.mode); if (p.length < 20) return null; if (how.mode !== 'walk' && ridingFrom(p) < 0) { LEARN.did[id] = 1; learnSave(); log('learn', { id, error: 'never rode' }); return null; } if (!(await offLoad('route'))) return null; await offBeen(); await learnReady();
   const r = await offCall('learn', { track: trackOf(slimLine(p.map((q) => [q.lo, q.la]))), dark: sunAlt(p[0].t) < -4, ...how }); const o = r.out; LEARN.did[id] = 1;
   if (!o || o.error) { learnSave(); log('learn', { id, error: o && o.error }); return null; }
   const s = wayTime(p) / Math.max(60, o.secs); if (o.metres > 800 && s > 0.5 && s < 2) { const a = LEARN.speed[how.mode]; a.push(+s.toFixed(3)); if (a.length > 20) a.shift(); }

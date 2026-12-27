@@ -20,6 +20,36 @@ function movingSecs(pts) {
   return go;
 }
 // over a minute standing about before setting off, or before remembering to stop recording, isn't part of the trip
+// where in a recording riding starts, or -1: 10 km/h or more over two stretches of 6 s, one after the other, so neither walking
+// nor a jump in the GPS counts. Or slower, as up a hill: 7.5 km/h kept up over four stretches of 10 s, which is quicker than a
+// brisk walk. Live, it says when you've set off (navStep() in maps.js)
+const RIDE_V = 2.8;
+function ridingFrom(pts) {
+  let i = 0; let k = 0; const slow = (p) => p.spd !== undefined && p.spd !== null && p.spd < 2;
+  const quick = (a, b) => { const s = (b.t - a.t) / 1000; return s <= 15 && dist([a.lo, a.la], [b.lo, b.la]) >= RIDE_V * s; };
+  for (let j = 0; j < pts.length; j++) {
+    while (k + 1 < j && pts[j].t - pts[k + 1].t >= 6000) k++;
+    while (i + 1 < k && pts[k].t - pts[i + 1].t >= 6000) i++;
+    if (pts[j].t - pts[k].t < 6000 || pts[k].t - pts[i].t < 6000 || slow(pts[k]) || slow(pts[j])) continue;
+    if (quick(pts[i], pts[k]) && quick(pts[k], pts[j]) && dist([pts[i].lo, pts[i].la], [pts[j].lo, pts[j].la]) >= RIDE_V * 0.7 * ((pts[j].t - pts[i].t) / 1000)) return i;
+  }
+  const at = [0, 0, 0, 0, 0]; const m = (a, b) => dist([a.lo, a.la], [b.lo, b.la]);
+  for (let j = 0; j < pts.length; j++) {
+    at[4] = j; let ok = true; let all = 0;
+    for (let q = 3; q >= 0 && ok; q--) {
+      while (at[q] + 1 < at[q + 1] && pts[at[q + 1]].t - pts[at[q] + 1].t >= 10000) at[q]++;
+      const s = (pts[at[q + 1]].t - pts[at[q]].t) / 1000; const d = m(pts[at[q]], pts[at[q + 1]]); ok = s >= 10 && s <= 20 && d >= 1.7 * s && d <= 12 * s; all += d;
+    }
+    if (ok && all >= 2.1 * ((pts[j].t - pts[at[0]].t) / 1000)) return at[0];
+  }
+  return -1;
+}
+// a bike ride without the walk to the bike: over a minute at the start, slower than anyone rides
+function rideOnly(pts, mode) {
+  if (mode === 'walk') return pts; const i = ridingFrom(pts); if (i < 1) return pts; const s = (pts[i].t - pts[0].t) / 1000; if (s < 60) return pts;
+  let m = 0; for (let j = 10; j <= i; j += 10) m += dist([pts[j - 10].lo, pts[j - 10].la], [pts[j].lo, pts[j].la]);     // every tenth: the wobble between fixes isn't distance
+  return m / s < 2 ? pts.slice(i) : pts;
+}
 function trimEnds(pts) {
   const far = (p, q) => dist([p.lo, p.la], [q.lo, q.la]) > 30; const z = pts.length - 1; let a = 0; let b = z;
   while (a < z && !far(pts[0], pts[a + 1])) a++;

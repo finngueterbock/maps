@@ -206,6 +206,22 @@ function describe(p, walk, ebike, dark) {
   return { metres: Math.round(metres), secs: Math.round(t), climb: Math.round(climb), lanes: walk ? 0 : sh(kinds[0]), quiet: sh(kinds[1] + kinds[3]), busy: sh(kinds[2]), push: Math.round(kinds[4]), against: walk ? 0 : Math.round(kinds[5]), park: sh(park), new: Math.round(fresh), slow: Math.round(slow), unlit: dark ? Math.round(unlit) : 0, lights: 0,
     via: via.filter((x) => x[1] >= cut).map((x) => x[0]).slice(0, 7), routes: [], offline: true };
 }
+// an extra option without its pointless bits. It's found by making the streets already used dearer, and a stretch every option
+// needs gets dearer each time, until a busy road beside it looks better. So each short piece of it (up to `most` metres) has to be
+// the best way between its own two ends, by the plain costs. Longer partings from the best way are the point of it: they stay
+function tidied(p, cost, turn, total, most) {
+  const r = RT; const len = (e) => r.len[r.shape[e]]; let i = 0;
+  while (i < p.length - 1) {
+    let j = i; let m = len(p[i]); while (j + 1 < p.length && m + len(p[j + 1]) <= most) m += len(p[++j]);
+    const q = j > i ? search(edgeU(p[i]), r.v[p[j]], cost, turn, undefined, i ? p[i - 1] : -1) : [];
+    if (q.length) {
+      const was = [...p.slice(Math.max(0, i - 1), i), ...p.slice(i, j + 1), ...p.slice(j + 1, j + 2)]; const now = [...p.slice(Math.max(0, i - 1), i), ...q, ...p.slice(j + 1, j + 2)];
+      if (total(now) < total(was) - 1) { const all = [...p.slice(0, i), ...q, ...p.slice(j + 1)]; if (new Set(all.map((e) => r.v[e])).size === all.length) p = all; }     // (never past the same place twice)
+    }
+    if (j >= p.length - 1) break; let step = 0; while (i < p.length - 1 && step < most / 4) step += len(p[i++]);
+  }
+  return p;
+}
 // two ways count as the same when most of each runs within 18 m of the other, sampled every 20 m
 function samp(line, step = 20) {
   const out = []; let c = 0; let next = 0;
@@ -299,16 +315,16 @@ function plan1(a, b, o) {
   add(main.p, walk ? 'Best walk' : 'Best for you');
   add(quick, 'Fastest');
   add(mid.length ? way(short, [1, 1, 1]) : search(sa.node, sb.node, short, [1, 1, 1]), 'Shortest');
+  const tcost = (p) => { let c = 0; for (const e of p) c += base(e); for (let i = 1; i < p.length; i++) { const a = ((deg(r.bo[p[i]]) - deg(r.bi[p[i - 1]]) + 540) % 360) - 180; c += Math.abs(a) > 150 ? turn[2] : a > 50 ? turn[1] : a < -50 ? turn[0] : 0; } return c; };
   // another way or two: the streets already used cost a little more each time round
   const mul = r.mul; const touched = [];
   const other = (e) => base(e) * mul[e]; other.floor = base.floor;
   for (let k = 0; k < 4 && got.length < 5 && !mid.length; k++) {     // (you've said which way you want, if you've pulled it)
     for (const g of got) for (const e of g.p) { if (mul[e] === 1) touched.push(e); mul[e] *= 1.18; }
-    const p = search(sa.node, sb.node, other, turn, main.rest);
+    let p = search(sa.node, sb.node, other, turn, main.rest); if (p.length) p = tidied(p, base, turn, tcost, Math.min(1500, Math.max(400, long(p) * 0.15)));
     if (p.length && secsOf(p, walk) <= Math.max(tq * 1.45, tq + 240)) add(p, 'Another way');
   }
   for (const e of touched) mul[e] = 1;
-  const tcost = (p) => { let c = 0; for (const e of p) c += base(e); for (let i = 1; i < p.length; i++) { const a = ((deg(r.bo[p[i]]) - deg(r.bi[p[i - 1]]) + 540) % 360) - 180; c += Math.abs(a) > 150 ? turn[2] : a > 50 ? turn[1] : a < -50 ? turn[0] : 0; } return c; };
   const c0 = Math.min(...got.map((g) => tcost(g.p)));
   const options = got.map((g) => { const d = describe(g.p, walk, o.bike === 'ebike', dark); const { s } = g; return { ...d, name: g.name, match: Math.round((100 * c0) / tcost(g.p)), line: s.line, steps: s.steps, prof: profile(g.p), ...(mid.length ? { pulls: pullsOn(g.p, mid) } : {}) }; });
   return { dark, mode: walk ? 'walk' : 'cycle', bike: walk ? null : o.bike || 'fixie', options, offline: true };

@@ -13,7 +13,10 @@ let last = null;
 globalThis.postMessage = (m) => { last = m; };
 globalThis.onmessage = null;
 // the worker script, run here as if it were the worker
-new Function(`${readFileSync(join(root, 'web', 'offline.js'), 'utf8')}; globalThis.marksOn = (ls) => ls.filter((l) => streetsOn(l, 5, 3).length).length;`)();
+new Function(`${readFileSync(join(root, 'web', 'offline.js'), 'utf8')}; globalThis.marksOn = (ls) => ls.filter((l) => streetsOn(l, 5, 3).length).length;
+globalThis.dodge = (a, b) => { const r = RT; const { base, turn } = costs(false, false, 0, false); const s = snap(a[0], a[1], 1).node; const t = snap(b[0], b[1], 1).node; const best = search(s, t, base, turn); const len = (p) => p.reduce((x, e) => x + r.len[r.shape[e]], 0);
+  const total = (p) => { const T = turns(turn); let c = 0; p.forEach((e, i) => { c += base(e) + (i ? T[(r.bo[e] - r.bi[p[i - 1]]) & 255] : 0); }); return c; }; const all = len(best); let at = 0; const worn = new Set(best.filter((e) => { at += r.len[r.shape[e]]; return at > all * 0.45 && at < all * 0.5; }));
+  const dear = (e) => base(e) * (worn.has(e) ? 30 : 1); dear.floor = base.floor; const odd = search(s, t, dear, turn); const got = tidied(odd, base, turn, total, all); return { best: total(best), odd: total(odd), got: total(got), whole: got.every((e, i) => !i || edgeU(e) === r.v[got[i - 1]]) }; };`)();
 let n = 0;
 async function call(op, args) { last = null; await globalThis.onmessage({ data: { id: ++n, op, args } }); return last; }
 const blob = (k) => new Blob(pack[k].files.map((f) => readFileSync(join(dir, f))));
@@ -48,6 +51,7 @@ r = await call('loop', { a, mins: 30, mode: 'cycle' });
 check(r.out.options && r.out.options.length > 0, `round trip 30 min: ${r.ms} ms, ${r.out.options ? r.out.options.map((x) => `${x.name} ${Math.round(x.secs / 60)} min`).join(' | ') : r.out.error}`);
 r = await call('near', a); check(typeof r.out.name === 'string' && r.out.name.length > 0, `what's here: "${r.out.name}" (${r.ms} ms)`);
 if (process.argv.includes('--basics')) { console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0); }     // enough to know a city's map works; the rest looks closely at one trip
+{ const d = globalThis.dodge(a, b); check(d.odd >= d.best && d.got <= d.best + 2 && d.whole, `a pointless dodge is taken out: ${Math.round(d.odd)} down to ${Math.round(d.got)}, the best is ${Math.round(d.best)}`); }
 const plan = (await call('plan', { a, b, mode: 'cycle' })).out.options[0];
 const track = new Int32Array(plan.line.flatMap(([lo, la]) => [Math.round(la * 1e6), Math.round(lo * 1e6)]));
 r = await call('visit', track); check(r.out.metres > 0, `a ride along it: ${(r.out.metres / 1000).toFixed(1)} km of new streets, ${r.ms} ms`);

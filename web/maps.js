@@ -1017,7 +1017,7 @@ function resumeNav(k, info) {
 }
 function guideScreen(o) {
   closeFind(); $('sheet').hidden = true; document.body.classList.remove('planning'); document.body.classList.add('navigating'); streetsVis();
-  $('hud').hidden = false; navPut(navShut(), true); navRoads(true); setSrc('alts', empty); setSrc('route', feats(o)); setSrc('turns', turnsOf(o));
+  $('hud').hidden = false; $('set-off').hidden = true; navPut(navShut(), true); navRoads(true); setSrc('alts', empty); setSrc('route', feats(o)); setSrc('turns', turnsOf(o));
   N.awake(!lite()); shine(); phoneGuide(true);
 }
 $('go').onclick = go;
@@ -1052,7 +1052,7 @@ function guideNote(s, togo, left) {
   const arrive = s.kind === 'arrive';
   const dist = arrive && togo < 30 ? 'Here' : fmtKm(togo);
   const text = arrive ? `Arrive at ${S.to ? S.to.name : 'the end'}` : s.text;
-  const sub = `${fmtMin(left)}${left < 3600 ? ' min' : ''} · arrive ${clock(Date.now() + left * 1000)}`;
+  const sub = `${S.nav.going || !byBike(S.nav) ? '' : 'Starts when you ride · '}${fmtMin(left)}${left < 3600 ? ' min' : ''} · arrive ${clock(Date.now() + left * 1000)}`;
   const k = `${dist}|${text}|${sub}`; const now = Date.now();
   if (k === lastGuide || (lastGuide.split('|')[1] === text && now - guideAt < 2500)) return;     // a new turn at once, the distance every few seconds
   lastGuide = k; guideAt = now;
@@ -1072,16 +1072,32 @@ function countPace(n, on) {
   if (dm > 60 + 15 * dt) return;     // a jump along the line (a short cut), not riding
   n.act += dt; n.due += planSecs(n.o, n.m) - planSecs(n.o, was);
 }
+// not going yet. On foot, 40 m is setting off. With a bike you may hang around first, or walk to one: the trip waits until you
+// ride (ridingFrom() in repeats.js) or say so, with no new routes or turns meanwhile, and starts from where the bike was
+const byBike = (n) => !n.onfoot && !!S.plan && (S.plan.body || {}).mode !== 'walk';
+function waiting(n, p, at) {
+  const away = dist(n.from, at) > 40; if (!byBike(n)) { if (away) setOff('walking'); return; }
+  if ((p.acc || 10) < 35) { const t = p.t || Date.now(); n.fixes = (n.fixes || []).filter((q) => t - q.t < 75000 && q.t < t); n.fixes.push({ la: p.la, lo: p.lo, spd: p.spd, t }); }
+  if (n.fixes && ridingFrom(n.fixes) >= 0) setOff('riding'); else $('set-off').hidden = !(away || Date.now() - n.started > 20000);
+}
+function setOff(why) {
+  const n = S.nav; if (!n || n.going) return; n.going = true; n.fixes = null; n.fresh = byBike(n); $('set-off').hidden = true; log('set off', { why, waited: Math.round((Date.now() - n.started) / 1000) }); keepNav();
+}
+$('set-off').onclick = () => { log('tap', { b: 'set off' }); setOff('button'); if (S.nav && S.me) navStep(S.me); };
 function navStep(p) {
   const n = S.nav; const at = [p.lo, p.la];
   if (!n.from) n.from = at;
-  if (!n.going && dist(n.from, at) > 40) { n.going = true; log('set off', { waited: Math.round((Date.now() - n.started) / 1000) }); }
+  if (!n.going) waiting(n, p, at);
   // until you've set off, only the start of the line counts: standing still, GPS wobble could match a later bit that passes close by
-  let pr = n.going ? project(n.o.line, n.c, at, n.i - 30, n.i + 400) : project(n.o.line, n.c, at, 1, Math.max(2, n.c.findIndex((x) => x > 80) + 1 || n.c.length));
+  if (!n.step) n.step = at; if (!n.going && dist(n.step, at) > 15) { n.gone = (n.gone || 0) + dist(n.step, at); n.step = at; }
+  const upTo = Math.max(80, (n.gone || 0) * 1.1 + 40);     // further along if you've walked that way
+  let pr = n.going ? project(n.o.line, n.c, at, n.i - 30, n.i + 400) : project(n.o.line, n.c, at, 1, Math.max(2, n.c.findIndex((x) => x > upTo) + 1 || n.c.length));
   if (n.going && pr.d > 60) pr = project(n.o.line, n.c, at, 1, n.o.line.length);
   const good = (p.acc || 10) < 35;
   if (pr.d < 30 || !good) { n.i = pr.i; n.m = Math.max(n.m, pr.m); n.offSince = 0; }
   else if (!n.offSince) n.offSince = Date.now();
+  if (!n.going && byBike(n) && !n.offSince && n.m > 500) setOff('along the route');     // very slow, but on the way
+  if (n.fresh && !n.offSince) n.fresh = false;     // set off along the line after all
   countPace(n, !n.offSince);
   if (n.o.change && !n.onfoot && !n.offSince && n.m >= n.o.change.m - 15) footNow('there');
   shine();
@@ -1096,13 +1112,13 @@ function navStep(p) {
   // speak and buzz ahead of turns: further out when moving fast
   const s = nextTurn(); const togo = s.m - n.m; const v = Math.max(3, p.spd || 4); const far = Math.min(250, Math.max(90, v * 18)); const near = Math.max(25, v * 6);
   const key = `${s.m}`;
-  if (s.kind !== 'arrive') {
+  if (!n.going && n.offSince) { /* off getting the bike: no turns yet */ } else if (s.kind !== 'arrive') {
     if (togo < far && togo > near * 1.6 && !n.said[`${key}f`]) { n.said[`${key}f`] = 1; say(`In ${roundM(togo)}, ${lower(s.text)}`); }
     if (togo < near && !n.said[`${key}n`] && !s.change) { n.said[`${key}n`] = 1; n.said[`${key}f`] = 1; say(s.text + (s.then ? `, ${s.then}` : '')); if (buzzy()) N.buzz(/left/.test(s.mod) ? '90,120,90' : /right/.test(s.mod) ? '90,120,90,120,90' : '200'); }
   } else if (togo < 25) { arrive(); return; }
   // a new route once you've been off this one for 7 s, and only if you've moved since you set off or since the last one: standing
   // in a building or a park, the line can start further away than that
-  if (n.offSince && Date.now() - n.offSince > 7000 && Date.now() - n.lastReroute > 15000 && !n.asking && dist(n.turnedAt || n.from, at) > 40) reroute(p);
+  if (n.going && n.offSince && Date.now() - n.offSince > (n.fresh ? 0 : 7000) && Date.now() - n.lastReroute > 15000 && !n.asking && (n.fresh || dist(n.turnedAt || n.from, at) > 40)) reroute(p);
   else byCheck(p);
   if (n.follow) camera(on ? { ...p, lo: ll[0], la: ll[1], brg, spd: Math.max(p.spd || 0, 2), snap: true } : p);
 }
@@ -1127,10 +1143,19 @@ function onVia(n, keep, p) {
   while (list.length && list[0].pull) { const next = (list[1] || end).x; if (dist([p.lo, p.la], [next.lon, next.lat]) > dist([list[0].x.lon, list[0].x.lat], [next.lon, next.lat]) + 40) break; list.shift(); }
   return { via: list.map((q) => [q.x.lat, q.x.lon]), shape: list.map((q) => (q.pull ? 1 : 0)) };
 }
+// the option that carries on with the trip you chose. "Another way" only says it was different, so that one's found by its streets:
+// the most of what was left of it, or the best way when none has much of it
+function sameKind(options, n) {
+  const name = n.o.name.split(',')[0]; if (name !== 'Another way') return options.find((x) => x.name.startsWith(name)) || options[0];
+  const left = n.o.line.slice(Math.max(0, n.i - 1)); const c = cumul(left); const all = c[c.length - 1]; if (left.length < 2 || !all) return options[0];
+  const kept = options.map((o) => { const oc = cumul(o.line); let k = 0; for (let i = 0; i <= 60; i++) if (project(o.line, oc, posAt(left, c, (all * i) / 60), 1, o.line.length).d < 20) k++; return k / 61; });
+  const most = Math.max(...kept); return most < 0.4 ? options[0] : options[kept.findIndex((k) => k >= most - 0.03)];     // near enough the same: the one listed first
+}
 async function reroute(p) {
-  const n = S.nav; n.lastReroute = Date.now(); n.reroutes++; log('reroute', { off: Math.round(project(n.o.line, n.c, [p.lo, p.la], 1, n.o.line.length).d), m: Math.round(n.m), away: !!S.away }); if (n.told !== n.offSince) { n.told = n.offSince; say('Rerouting'); }
+  const n = S.nav; n.lastReroute = Date.now(); const { fresh } = n; if (!fresh) n.reroutes++;     // fresh: setting off from where the bike was, which isn't leaving the route
+  log('reroute', { fresh: !!fresh, off: Math.round(project(n.o.line, n.c, [p.lo, p.la], 1, n.o.line.length).d), m: Math.round(n.m), away: !!S.away }); if (n.told !== n.offSince) { n.told = n.offSince; if (!fresh) say('Rerouting'); }
   const mine = n.asking = {}; const old = n.o;
-  N.send('feedback', `${S.ride ? S.ride.id || S.plan.id : S.plan.id}-off-${n.reroutes}`, JSON.stringify({ plan: S.plan.id, kind: 'left route', at: [p.la, p.lo], m: Math.round(n.m), option: n.o.name }));
+  if (!fresh) N.send('feedback', `${S.ride ? S.ride.id || S.plan.id : S.plan.id}-off-${n.reroutes}`, JSON.stringify({ plan: S.plan.id, kind: 'left route', at: [p.la, p.lo], m: Math.round(n.m), option: n.o.name }));
   try {
     const keep = n.left.filter((x, i) => ((n.o.stops || [])[i] ? n.o.stops[i].m : Infinity) > n.m + 25);     // stops still ahead
     let { via, shape } = onVia(n, keep, p);
@@ -1143,8 +1168,8 @@ async function reroute(p) {
     if (!n.offSince) { log('reroute not needed'); return; }     // back on the line before it came
     if (S.plan.body.loop) for (const o of r.options) o.steps = o.steps.filter((x) => x.kind !== 'stop');
     nameStops(r.options, keep); n.left = keep;
-    const o = r.options.find((x) => x.name.startsWith(n.o.name.split(',')[0])) || r.options[0];
-    Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); n.turnedAt = [p.lo, p.la]; showChange(o); nameChange(o); showStep(); keepNav(); sayNext();
+    const o = sameKind(r.options, n);
+    Object.assign(n, { o, c: cumul(o.line), i: 1, m: 0, said: {}, offSince: 0, pos: n.pos ? { ...n.pos, on: false } : null }); setSrc('route', feats(o)); setSrc('turns', turnsOf(o)); n.turnedAt = [p.lo, p.la]; if (fresh) { n.first = o; n.fresh = false; } showChange(o); nameChange(o); showStep(); keepNav(); sayNext();
     log('rerouted', { ms: Date.now() - n.lastReroute, away: !!S.away });
   } catch (e) { log('reroute failed', { e: String(e) }); /* keep the old line; try again in a bit */ } finally { if (n.asking === mine) n.asking = null; }
 }
@@ -1278,13 +1303,14 @@ function checkRide() {
 let verdict = null; const reasons = new Set(); let doneCtx = null; let doneRide = null;
 function finished(id, r, nav) {
   let pts = []; try { pts = JSON.parse(N.ride(String(id || ''))).filter((p) => Number.isFinite(p.la) && (p.acc || 0) < 40); } catch { /* */ }
+  const whole = pts.length; pts = rideOnly(pts, nav && nav.onfoot && !nav.footAt ? 'walk' : (r.meta || {}).mode);     // the walk to the bike isn't the ride
   let m = 0; const moving = movingSecs(pts); let top = 0;
   for (let i = 1; i < pts.length; i++) {
     m += dist([pts[i - 1].lo, pts[i - 1].la], [pts[i].lo, pts[i].la]); if (pts[i].spd) top = Math.max(top, pts[i].spd);
   }
   // from setting off to getting there: standing about at either end isn't the trip (the same as in your rides)
   const trip = pts.length > 1 ? trimEnds(pts) : pts; const all = Math.round(r.started ? (Date.now() - r.started) / 1000 : pts.length > 1 ? (pts[pts.length - 1].t - pts[0].t) / 1000 : 0);
-  const secs = trip.length > 1 && trip.length < pts.length ? Math.round((trip[trip.length - 1].t - trip[0].t) / 1000) : all;
+  const secs = trip.length > 1 && trip.length < whole ? Math.round((trip[trip.length - 1].t - trip[0].t) / 1000) : all;
   S.lastMode = nav && nav.onfoot && !nav.footAt ? 'walk' : (r.meta || {}).mode; $('done-slow').hidden = true; $('done-tip').hidden = pts.length < 2;
   hideRide(); setSrc('track', { type: 'FeatureCollection', features: pts.length > 1 ? [{ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map((p) => [p.lo, p.la]) } }] : [] });
   let same = null;
@@ -1344,7 +1370,7 @@ function slimLine(pts, tol = 4) {     // Douglas-Peucker in metres: a ride's lin
   return pts.filter((_, i) => keep[i]).map(([x, y]) => [+x.toFixed(6), +y.toFixed(6)]);
 }
 function rideSummary(id, raw) {
-  const meta = raw.find((x) => x.type === 'start') || {}; const pts = trimEnds(raw.filter((p) => Number.isFinite(p.la) && (p.acc || 0) < 40));
+  const meta = raw.find((x) => x.type === 'start') || {}; const pts = rideOnly(trimEnds(raw.filter((p) => Number.isFinite(p.la) && (p.acc || 0) < 40)), meta.mode === 'walk' || meta.bike === 'walk' ? 'walk' : 'cycle');
   if (pts.length < 5) return null;
   let m = 0; for (let i = 1; i < pts.length; i++) m += dist([pts[i - 1].lo, pts[i - 1].la], [pts[i].lo, pts[i].la]);
   if (m < 200) return null;     // a tap on Go that went nowhere isn't a trip
@@ -1902,7 +1928,8 @@ async function boot() {
   const p = JSON.parse(N.perms()); if (!p.location) setTimeout(() => N.ask(), 600);
   checkRide(); saverTold(); setTimeout(firstHelp, 1000);
 }
-map.on('load', () => { boot(); loadStreets(); showBays(); });
+// (on a busy phone the map can be ready before the scripts after this one are)
+map.on('load', () => { const start = () => { boot(); loadStreets(); showBays(); }; if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start(); });
 
 /* ---------- not on the phone: a stand-in for testing in a browser ---------- */
 function browserPhone() {

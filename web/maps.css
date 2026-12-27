@@ -287,7 +287,7 @@ body.choosing #side { bottom: calc(var(--bottom) + 24px); }
 body.navigating .maplibregl-ctrl-top-right { display: none; }
 
 /* the small floating window (picture in picture) while guiding: just the map and the next turn */
-body.pip .dock, body.pip #side, body.pip #navclip, body.pip #speed, body.pip #recentre, body.pip #rec, body.pip #update, body.pip #toast, body.pip .sheet,
+body.pip .dock, body.pip #side, body.pip #navclip, body.pip #speed, body.pip #recentre, body.pip #set-off, body.pip #rec, body.pip #update, body.pip #toast, body.pip .sheet,
 body.pip .maplibregl-control-container, body.pip #choosing { display: none !important; }
 body.pip .turn { left: 6px; right: 6px; top: 6px; padding: 8px 10px; gap: 8px; border-radius: 18px; animation: none; }
 body.pip .turn svg { width: 34px; height: 34px; }
@@ -407,6 +407,7 @@ body.dock-open #side, body.dock-open .maplibregl-ctrl-attrib { opacity: 0; point
 :root { --clamp-x: 26px; --clamp-y: 34px; }
 body.navigating .turn { left: var(--clamp-x); right: var(--clamp-x); top: calc(var(--top) + var(--clamp-y)); padding: 14px 22px; }
 body.navigating #side { bottom: calc(var(--bottom) + var(--clamp-y) + 120px); right: var(--clamp-x); }
+#set-off { position: absolute; left: 50%; transform: translateX(-50%); top: calc(var(--top) + var(--clamp-y) + 122px); display: flex; gap: 10px; white-space: nowrap; font-size: 14px; } #set-off[hidden] { display: none; } #set-off span { color: var(--muted); font-weight: 500; } #set-off b { color: var(--accent); }
 body.navigating #recentre { bottom: calc(var(--bottom) + var(--clamp-y) + 141px); }
 /* you, while guiding: an arrow on the route, pointing along it */
 .nav-arrow { display: none; position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px; transition: none; }
