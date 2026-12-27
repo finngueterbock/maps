@@ -37,7 +37,7 @@ def download(url, path):
     if os.path.exists(path): return path
     say('downloading', url)
     tmp = path + '.part'
-    for wait in (5, 15, 45, None):     # the network has its moments: a few goes at it
+    for wait in (5, 15, 45, 120, 240, None):     # the network has its moments, some of them minutes long
         try:
             with urllib.request.urlopen(url, timeout=120) as r, open(tmp, 'wb') as f: shutil.copyfileobj(r, f, 1 << 20)
             break
