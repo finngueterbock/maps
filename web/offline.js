@@ -437,7 +437,7 @@ function planBy(o) {
 /* ---------- your marks: roads and junctions to keep away from, and where hire e-bikes go slow ---------- */
 const BAD = 1.5;         // seconds a metre on top for a road marked bad: a couple of minutes' way round for 400 m of it. Not on the fastest or shortest way (see costs). By the metre, so a road you ride a lot isn't let off
 const CROSS = 120;        // seconds it feels like to go through a junction marked bad
-const SLOW = 14;         // km/h in a slow zone, until you've ridden one and it's been measured
+const SLOW = 13;         // km/h in a slow zone whose speed isn't known (8 mph), until you've ridden one and it's been measured
 const withMark = (e, c) => c + RT.pen[e] + RT.slow[e] * 2.5;     // slow is worse than the clock says
 const segD = (la, lo, a, b, kx) => { const ax = (a[0] - lo) * kx; const ay = (a[1] - la) * 111195; const bx = (b[0] - lo) * kx; const by = (b[1] - la) * 111195; const dx = bx - ax; const dy = by - ay; const L = dx * dx + dy * dy; const t = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0; return Math.hypot(ax + dx * t, ay + dy * t); };
 const lineD = (la, lo, l, kx) => { let d = Infinity; for (let i = 1; i < l.length; i++) d = Math.min(d, segD(la, lo, l[i - 1], l[i], kx)); return d; };

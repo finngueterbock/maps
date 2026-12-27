@@ -13,7 +13,7 @@ function withMarks(body) {
   const walk = body.mode === 'walk'; const eb = body.bike === 'ebike' && !walk; const ends = [body.a, ...(body.via || []), body.b].filter(Boolean).map(([la, lo]) => [lo, la]);
   const far = body.loop || (ends.length === 2 && dist(ends[0], ends[1]) < 50) ? 12000 : 3000; const B = boxAt(ends, far); const near = (m) => { const b = boxAt(ptsOf(m), 0); return b[0] < B[2] && b[2] > B[0] && b[1] < B[3] && b[3] > B[1]; };
   const all = marksNow(); const M = all.filter((m) => (m.k === 'slow' || m.k === 'fast' ? eb : (m.on === 'walk') === walk) && near(m)).sort((a, b) => a.t - b.t).map(({ k, ll, lines, v, tol }) => ({ k, ll, lines, v, tol }));
-  if (eb) M.unshift(...ZONES.filter(near).map((z) => ({ k: 'zone', ring: z.ring, v: slowSpeed() })));
+  if (eb) M.unshift(...ZONES.filter(near).map((z) => ({ k: 'zone', ring: z.ring, v: z.v || slowSpeed() })));
   const out = M.length ? { ...body, marks: M } : { ...body };
   if (body.by && BAYS) { const a = ends[ends.length - 2]; const b = ends[ends.length - 1]; const d = dist(a, b) * 1.2 + 1300; out.bays = BAYS.filter((p) => dist(a, p) + dist(p, b) <= d).map((p) => [p[0], p[1], p[2] === 'osm' ? 0 : 1]); }     // (0: a stray one on the map, not from a full list for the area)
   return out;

@@ -143,10 +143,10 @@ Build the data on your computer and try it in a browser (see [development.md](de
 
 ## Slow zones
 
-Hire e-bikes are slowed down in some places, often parks. `web/slowzones.json` lists the ones we know of, for every city together: a name and an outline as `[lon, lat]` points (from OpenStreetMap). They only count for e-bike trips, main roads through them are left out, and a route goes round when that's quicker or nearly as quick.
+Hire e-bikes are slowed down in some places, often parks. `web/slowzones.json` lists the ones we know of, for every city together: a name, an outline as `[lon, lat]` points (from OpenStreetMap) and, if it's known, the top speed there in km/h (`v`; without it, 13). They only count for e-bike trips, main roads through them are left out, and a route goes round when that's quicker or nearly as quick.
 
 ```json
-[{"name": "Some Park", "ring": [[2.18, 41.38], [2.19, 41.38], [2.19, 41.39]]}]
+[{"name": "Some Park", "v": 16, "ring": [[2.18, 41.38], [2.19, 41.38], [2.19, 41.39]]}]
 ```
 
-Some operators publish theirs as `geofencing_zones` in a GBFS feed ([list of feeds](https://github.com/MobilityData/gbfs/blob/master/systems.csv)). In London none do, so the list is short. The app adds to it: it asks about a long steady crawl on an e-bike ride, and drops a zone you've ridden through quickly.
+Some operators publish theirs as `geofencing_zones` in a GBFS feed ([list of feeds](https://github.com/MobilityData/gbfs/blob/master/systems.csv)). In London none do, so that list was made by looking (December 2026). The app adds to it: it asks about a long steady crawl on an e-bike ride, and drops a zone you've ridden through quickly.

@@ -135,4 +135,9 @@ r = await call('plan', { a: [0, 0], b, mode: 'cycle' }); check(!!r.out.error, `o
   }
   check(!!(await call('follow', { line: [[0, 0], [0.01, 0.01]], mode: 'cycle' })).out.error, 'a line from another part of the world: says so');
 }
+{ // slow zones: the list is sound, and one with its own speed goes by that, not by 13 km/h
+  const z = JSON.parse(readFileSync(join(root, 'web', 'slowzones.json'))); check(z.every((q) => q.name && q.ring.length > 2 && (q.v === undefined || (q.v >= 8 && q.v <= 25))), `slow zones: ${z.length} outlines, all sound`);
+  const w = 0.3; const ring = [[a[1] - w, a[0] - w], [a[1] + w, a[0] - w], [a[1] + w, a[0] + w], [a[1] - w, a[0] + w]]; const secs = async (v) => (await call('plan', { a, b, mode: 'cycle', bike: 'ebike', one: true, marks: v ? [{ k: 'zone', ring, v: v === 1 ? undefined : v }] : [] })).out.options[0].secs;
+  const [unset, v13, v21] = [await secs(1), await secs(13), await secs(21)]; check(unset === v13 && v21 !== v13, `everywhere slow: ${unset} s with no speed given, ${v13} s at 13 km/h, ${v21} s at 21`);
+}
 console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);
