@@ -1,0 +1,14 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Birmingham",
+  "slug": "birmingham",
+  "country": "GB",
+  "extract": "https://download.geofabrik.de/europe/united-kingdom/england/west-midlands-latest.osm.pbf",
+  "_bbox": "The West Midlands county: Wolverhampton to Coventry.",
+  "bbox": null,
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "left",
+  "official_routes": "Cycleway|Rea Valley|Cole Valley|Merrits Brook|Harborne Walkway",
+  "tiles_maxzoom": 15
+}

@@ -480,6 +480,7 @@ body:not(.map-ready) .maplibregl-ctrl-attrib { visibility: hidden; }
 .wel-track i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--accent); transition: width .5s ease; }
 .ride-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
 .plist li.ride-row > button:first-child { flex: 1; min-width: 0; border-bottom: 0; }
+.city-row > button.on b { color: var(--accent); } .city-row > .ride-gpx { white-space: nowrap; font-size: 14px; font-weight: 600; } #city-list .month { padding: 18px 4px 6px; font-size: 13.5px; font-weight: 700; color: var(--muted); } #cities { z-index: 60; } #cities > .set { margin: 0 4px; } #cities > .end { margin-top: 12px; } .welcome #wel-city { margin-top: -4px; }
 .plist li.ride-row > .ride-gpx { width: auto; flex: none; padding: 8px 14px; border-bottom: 0; }
 /* the basics card */
 .help { position: fixed; inset: 0; z-index: 61; display: grid; place-items: center; padding: 16px; background: rgba(8, 6, 18, .6); }

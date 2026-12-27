@@ -1,0 +1,29 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Berlin",
+  "slug": "berlin",
+  "country": "DE",
+  "extract": "https://download.geofabrik.de/europe/germany/berlin-latest.osm.pbf",
+  "_bbox": "The whole state of Berlin.",
+  "bbox": null,
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "right",
+  "official_routes": "^(RR|TR)\\d+$|Mauerweg",
+  "tiles_maxzoom": 15,
+  "networks": [
+    {
+      "name": "Berlin's cycle lanes",
+      "_about": "What's there now (Radverkehrsanlagen). The city's Radverkehrsnetz is a plan, mostly streets with nothing on them yet, so it's not used.",
+      "url": "https://gdi.berlin.de/services/wfs/radverkehrsanlagen?service=WFS&version=2.0.0&request=GetFeature&typeNames=radverkehrsanlagen:b_radverkehrsanlagen&outputFormat=application/json&srsName=EPSG:4326",
+      "licence": "Datenlizenz Deutschland Zero 2.0",
+      "credit": "Geoportal Berlin / Radverkehrsanlagen",
+      "field": "rva_typ",
+      "as": {
+        "Radwege": "track",
+        "Radfahrstreifen": "lane",
+        "Schutzstreifen": "lane"
+      }
+    }
+  ]
+}

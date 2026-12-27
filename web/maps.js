@@ -438,7 +438,7 @@ async function opened() {
   log('opened from another app', { coords: Number.isFinite(d.lat), words: !!d.q });
   if (S.nav) { toast('Finish this trip first'); return; }
   if (d.link) { linked(d.link); return; }     // a code on a computer's screen (link.js)
-  for (const id of ['places', 'place-edit', 'settings', 'pin', 'you', 'rides', 'again']) $(id).hidden = true;
+  for (const id of ['places', 'place-edit', 'settings', 'pin', 'you', 'rides', 'again', 'cities']) $(id).hidden = true;
   if (!$('done').hidden) closeDone();
   if (d.go) { shortcut(d.go); return; }
   if (Number.isFinite(d.lat)) {
@@ -1700,27 +1700,74 @@ function setCity(slug, auto) {
   if (changing) return; CITYAUTO = auto; log('city', { slug, auto, from: REGION.slug });
   changing = slug !== REGION.slug; N.city(slug, auto); if (!changing) showCity();
 }
-// Auto, as you move: only when nothing's going on that opening the page again would lose (a trip, a ride, a search, a download)
+// what the phone says about each city: whether its map is here, how big it is, any download. (An app or a browser that doesn't say: they're all here.)
+function citiesNow() { try { if (N.cities) { const l = JSON.parse(N.cities()); if (l.length) { CITIES.splice(0, CITIES.length, ...l); return l; } } } catch { /* */ } return CITIES.map((c) => ({ ...c, have: true, inUse: c.slug === REGION.slug })); }
+// Auto, as you move: only when nothing's going on that opening the page again would lose (a trip, a ride, a search, a download).
+// A city whose map isn't here is asked about, unless there's no map to lose
+let autoAt = 0;
 function autoCity() {
   const c = cityAt(S.me); if (!c || c.slug === REGION.slug || changing || (S.me.acc || 0) > 5000) return;
-  if (S.nav || S.ride || S.to || S.viewing || S.saving || S.choose || dataNow().busy || ['find', 'done', 'settings', 'you', 'places', 'place-edit', 'rides', 'pin', 'opt', 'again'].some((id) => !$(id).hidden)) return;
+  if (S.nav || S.ride || S.to || S.viewing || S.saving || S.choose || ['find', 'done', 'settings', 'you', 'places', 'place-edit', 'rides', 'pin', 'opt', 'again', 'cities', 'arrive', 'help', 'link'].some((id) => !$(id).hidden)) return;
+  if (Date.now() - autoAt < 5000) return; autoAt = Date.now();     // the rest asks the phone
+  if (dataNow().busy) return;
   try { if (JSON.parse(N.info()).recording) return; } catch { /* */ }     // a ride the page hasn't picked up yet
-  setCity(c.slug, true);
+  const x = citiesNow().find((y) => y.slug === c.slug); if (!x || x.busy) return;
+  if (x.have || !DATA.have) setCity(c.slug, true); else arrived(x);
 }
-function pickCity(slug) {     // a tap: '' is Auto
+// somewhere new: offer its map, and if not now, not again for two weeks
+const LATERKEY = 'maps.notnow';
+function later() { try { return JSON.parse(localStorage.getItem(LATERKEY)) || {}; } catch { return {}; } }
+function arrived(c) {
+  if (Date.now() - (later()[c.slug] || 0) < 14 * 86400000) return;
+  $('arrive-title').textContent = `You're in ${c.name}`; $('arrive-text').textContent = `Download its map${c.bytes ? `? It's ${mb(c.bytes)}, and Wi-Fi is best` : '?'}. The ${REGION.name} one stays on the phone.`; $('arrive').hidden = false; log('arrived', { city: c.slug });
+  $('arrive-yes').onclick = () => { log('tap', { b: 'arrive download' }); $('arrive').hidden = true; setCity(c.slug, true); N.dataGet(); };
+}
+function notNow() { const c = S.me && cityAt(S.me); if (c) localStorage.setItem(LATERKEY, JSON.stringify({ ...later(), [c.slug]: Date.now() })); $('arrive').hidden = true; log('tap', { b: 'arrive not now' }); }
+$('arrive-no').onclick = notNow;
+function pickCity(slug) {     // '' is Auto
   if (S.nav || S.ride) { toast('After this ride'); return; }
-  const c = slug ? null : S.me && cityAt(S.me); setCity(slug || (c ? c.slug : REGION.slug), !slug);
+  if (slug) { setCity(slug, false); return; }
+  const c = S.me && cityAt(S.me); const x = c && citiesNow().find((y) => y.slug === c.slug); setCity(x && (x.have || !DATA.have) ? c.slug : REGION.slug, true);
 }
-let chipsFor = '';     // drawn again only when the choice changes: the welcome card refreshes as it downloads, and a tap would be lost
 function showCity() {
-  const now = `${CITYAUTO} ${REGION.slug}`; if (now !== chipsFor) for (const id of ['city', 'wel-city']) $(id).replaceChildren(...[{ slug: '', name: 'Auto' }, ...CITIES].map((c) => {
-    const on = CITYAUTO ? !c.slug : c.slug === REGION.slug; const b = el('button', on ? 'on' : '', c.name); b.type = 'button'; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(on));
-    b.onclick = () => pickCity(c.slug); return b;
-  }));
-  chipsFor = now;
   const c = S.me && cityAt(S.me);
-  $('city-text').textContent = !CITYAUTO ? `Always ${REGION.name}` : c ? `${REGION.name}, from where you are` : `${REGION.name}. ${S.me ? "You're not in any of these cities, so it stays on the last one" : 'Changes when it knows where you are'}`;
+  $('city-text').textContent = !CITYAUTO ? `Always ${REGION.name}` : !c ? `${REGION.name}. ${S.me ? "You're not in any of the cities, so it stays on the last one" : 'Changes when it knows where you are'}` : c.slug === REGION.slug ? `${REGION.name}, from where you are` : `${REGION.name}. You're in ${c.name}, but its map isn't on the phone`;
 }
+// the Cities page: the maps you have, the nearest others, then all of them by name
+const LANDS = (() => { try { return new Intl.DisplayNames(['en-GB'], { type: 'region' }); } catch { return null; } })();
+const land = (c) => { try { return (c.country && LANDS && LANDS.of(c.country)) || ''; } catch { return ''; } };
+const plain = (t) => t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+let citiesT; let citySure = ''; let cityDrawn = '';
+function openCities() { if (S.nav || S.ride) { toast('After this ride'); return; } $('city-find').value = ''; citySure = ''; cityDrawn = ''; $('cities').hidden = false; log('open', { panel: 'cities', n: CITIES.length }); if (N.citiesCheck) N.citiesCheck(); drawCities(); }
+function closeCities() { clearTimeout(citiesT); $('cities').hidden = true; showCity(); if (!DATA.have) welcome(); else if (optNow === 'data') showData(); }
+function cityRow(c) {
+  const li = el('li', 'ride-row city-row'); li.dataset.city = c.slug; const go = el('button', c.inUse ? 'on' : ''); go.type = 'button'; const w = el('span', 'hit-words');
+  const pc = c.size ? `${Math.round((100 * c.got) / c.size)}%` : '';
+  const what = c.busy ? (c.paused ? `Waiting for a connection${pc ? `, ${pc} done` : ''}` : `Downloading${pc ? ` ${pc}` : ''}`) : c.error ? `Didn't download: ${c.error}` : DESK ? land(c) : c.have ? [c.inUse && 'In use', c.here && mb(c.here), c.stamp && `made ${dateOf(c.stamp)}`].filter(Boolean).join(' · ') : [land(c), c.bytes && mb(c.bytes)].filter(Boolean).join(' · ');
+  w.append(el('b', '', c.name), el('small', '', what)); go.append(w); if (c.inUse) go.setAttribute('aria-current', 'true'); li.append(go);
+  const get = () => { log('tap', { b: 'city download', city: c.slug }); N.cityGet(c.slug); setTimeout(drawCities, 300); };
+  go.onclick = () => { if (c.busy) return; if (c.inUse) { closeCities(); return; } if (c.have || !DATA.have || !N.cityGet) pickCity(c.slug); else get(); };
+  const act = (t, f, label) => { const b = el('button', 'ride-gpx', t); b.type = 'button'; b.setAttribute('aria-label', `${label || t} ${c.name}`); b.onclick = f; li.append(b); };
+  if (!N.cityGet) return li;
+  if (c.busy) act('Stop', () => { N.dataStop(); setTimeout(drawCities, 300); });
+  else if (!c.have) act('Download', get);
+  else {
+    if (c.newer) act('Update', get);
+    if (!c.inUse) act(citySure === c.slug ? 'Sure?' : 'Delete', () => { if (citySure !== c.slug) { citySure = c.slug; drawCities(); return; } citySure = ''; const ok = N.cityDelete(c.slug); log('city deleted', { city: c.slug, ok }); toast(ok ? `The ${c.name} map is off the phone. Your rides stay` : 'Try again in a moment'); drawCities(); }, citySure === c.slug ? 'Yes, delete' : 'Delete');
+  }
+  return li;
+}
+function drawCities() {
+  clearTimeout(citiesT); if ($('cities').hidden) return; const all = citiesNow(); $('city-auto').checked = CITYAUTO; citiesT = setTimeout(drawCities, all.some((c) => c.busy) ? 800 : 3000);
+  const q = plain($('city-find').value.trim()); const now = JSON.stringify([q, citySure, S.me ? [Math.round(S.me.lo * 10), Math.round(S.me.la * 10)] : 0, all]); if (now === cityDrawn) return; cityDrawn = now;     // only when something's changed, so a tap isn't lost
+  const byName = (a, b) => a.name.localeCompare(b.name); const far = (c) => dist([S.me.lo, S.me.la], c.centre); const u = $('city-list'); const at = u.scrollTop; u.replaceChildren();
+  const part = (name, l) => { if (l.length) u.append(el('li', 'month', name), ...l.map(cityRow)); };
+  if (q) { const l = all.filter((c) => ` ${plain(`${c.name} ${land(c)}`)}`.includes(` ${q}`)).sort(byName); u.append(...l.map(cityRow)); if (!l.length) u.append(el('li', 'hint', 'No city by that name yet')); return; }
+  const here = all.filter((c) => c.have || c.busy).sort((a, b) => !!b.inUse - !!a.inUse || byName(a, b)); const rest = all.filter((c) => !here.includes(c)); const near = S.me ? rest.filter((c) => c.centre && far(c) < 150000).sort((a, b) => far(a) - far(b)).slice(0, 3) : [];
+  part(DESK || !N.cityGet ? 'All cities' : 'On this phone', here); part('Near you', near); part('More cities', rest.filter((c) => !near.includes(c)).sort(byName)); u.scrollTop = at;
+}
+$('city-open').onclick = $('wel-city').onclick = openCities; $('cities-back').onclick = closeCities; $('city-find').oninput = drawCities;
+$('city-auto').onchange = () => { log('setting', { cityauto: $('city-auto').checked }); pickCity($('city-auto').checked ? '' : REGION.slug); };
 function dataNow() { try { return JSON.parse(N.data()); } catch { return { have: false }; } }
 function showData() {
   const d = dataNow(); const t = $('data-text'); const b = $('data-get');
@@ -1728,7 +1775,7 @@ function showData() {
   if (d.wifi) { t.textContent = `A newer version${d.size ? ` (${mb(d.size)})` : ''} downloads by itself next time you're on Wi-Fi.`; b.textContent = 'Download now'; }
   else if (d.busy) { t.textContent = d.paused ? `Waiting for a connection${d.size ? `. ${Math.round((100 * d.got) / d.size)}% done` : ''}` : d.size ? `Downloading… ${Math.round((100 * d.got) / Math.max(1, d.size))}% of ${mb(d.size)}` : 'Checking…'; b.textContent = 'Stop'; setTimeout(() => { if (optNow === 'data') showData(); }, 800); }
   else if (d.ready) { t.textContent = `Newer map data is downloaded. It goes on next time maps opens.`; b.textContent = 'Use it now'; }
-  else if (d.have) { t.textContent = `${REGION.name}, made ${dateOf(d.stamp)}. ${mb(d.bytes)} on the phone.${d.newer ? ` A newer version is out${d.newerBytes ? ` (${mb(d.newerBytes)} to get)` : ''}.` : ''}${d.error ? ` Last check: ${d.error}` : ''}`; b.textContent = d.newer ? 'Update' : 'Check'; }
+  else if (d.have) { t.textContent = `${REGION.name}, made ${dateOf(d.stamp)}. ${mb(d.bytes)} on the phone.${(REGION.credits || []).length ? ` ${REGION.credits.join('. ')}.` : ''}${d.newer ? ` A newer version is out${d.newerBytes ? ` (${mb(d.newerBytes)} to get)` : ''}.` : ''}${d.error ? ` Last check: ${d.error}` : ''}`; b.textContent = d.newer ? 'Update' : 'Check'; }
   else { t.textContent = `${REGION.name}: the map, routing and search, about ${d.size ? mb(d.size) : 'a few hundred MB'}.${d.error ? ` Last try: ${d.error}` : ''}`; b.textContent = 'Download'; }
   b.onclick = () => {
     log('tap', { b: 'map data', what: b.textContent });
@@ -1805,6 +1852,8 @@ function toast(t, ms = 2600, what, f) { const e = $('toast'); e.textContent = t;
 app.back = () => {
   if (!$('link').hidden) { closeLink(); return true; }
   if (marking) { closeMark(); return true; }
+  if (!$('arrive').hidden) { notNow(); return true; }
+  if (!$('cities').hidden) { closeCities(); return true; }
   if (!$('opt').hidden) { closeOpt(); return true; }
   if (!$('place-edit').hidden) { closeEdit(); return true; }
   if (!$('places').hidden) { $('places').hidden = true; return true; }
@@ -1849,7 +1898,7 @@ function browserPhone() {
     perms: () => JSON.stringify({ location: true, notify: true, battery: true }), ask() {}, battery() {}, listen() {}, lite() {}, say(t) { console.info('say:', t); }, buzz() {}, awake() {}, dim() {}, bright(l) { console.info('bright:', l); }, saver: () => localStorage.getItem('dev.saver') === '1', bars() {},
     log() {}, send(k, n) { console.info('send', k, n); }, shareLog() { console.info('share log'); }, reload() { location.reload(); }, open(u) { window.open(u); },
     // the data is whatever the dev server has in out/data (tools/serve.py)
-    data: () => JSON.stringify(window.DEVDATA || { have: false }), dataGet() {}, dataStop() {}, dataCheck() {},
+    data: () => JSON.stringify(window.DEVDATA || { have: false }), dataGet() {}, dataStop() {}, dataCheck() {},     // (no cities(): every one there is is here)
     city(slug, auto) { document.cookie = `city=${slug}; path=/`; document.cookie = `cityauto=${auto ? 1 : 0}; path=/`; if (slug !== REGION.slug) location.reload(); },
     start() { cur = `sim-${Date.now()}`; started = Date.now(); rides[cur] = []; },
     stop() { const id = cur; cur = null; return id || ''; },

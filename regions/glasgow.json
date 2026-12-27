@@ -1,0 +1,14 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Glasgow",
+  "slug": "glasgow",
+  "country": "GB",
+  "extract": "https://download.geofabrik.de/europe/united-kingdom/scotland-latest.osm.pbf",
+  "_bbox": "Paisley to Coatbridge, and south to East Kilbride.",
+  "bbox": [-4.55, 55.75, -4.0, 55.98],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "left",
+  "official_routes": "City Way|City Quietway|Cycleway|Colleges Cycle Route|Strathkelvin Railway Path|Bears Way",
+  "tiles_maxzoom": 15
+}

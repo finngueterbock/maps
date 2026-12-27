@@ -263,6 +263,62 @@ def pictures(p, a_, b_):
     a, h, to = ready('dark'); ride(a); a.shot('dark'); a.close()
     a, h, to = ready('dark', True); ride(a); a.shot('saver'); check('pictures taken', not a.errs, a.errs[:3]); a.close()
 
+def cities(p):
+    # changing city, by hand and by where you are (with more than one city built)
+    c = Page(p); names = c.E('CITIES.map(x => x.name)')
+    if len(names) > 1:
+        ready = "document.body.classList.contains('map-ready') && REGION.slug === '%s'"
+        def become(slug): c.g.wait_for_function(ready % slug, timeout=30000); c.w(2000)
+        one, two = c.E('CITIES.slice(0, 2)')
+        rows = "[...document.querySelectorAll('#city-list [data-city]')].map(b => b.dataset.city)"
+        c.E("$('gear').click(); openOpt('data')"); c.w(400); c.g.click('#city-open'); c.w(300)
+        check('Cities: every one of them', sorted(c.E(rows)) == sorted(c.E('CITIES.map(x => x.slug)')) and c.vis('cities'), c.E(rows))
+        check('starts on Auto', c.E("$('city-auto').checked") is True); c.shot('cities')
+        c.g.fill('#city-find', two['name'][:5].lower()); check('Cities: finds one by name', two['slug'] in c.E(rows) and one['slug'] not in c.E(rows), c.E(rows))
+        c.g.fill('#city-find', 'zzzz'); check('Cities: says when there is none', c.E(rows) == [] and 'No city' in c.E("$('city-list').textContent")); c.g.fill('#city-find', '')
+        check('back: Cities, then settings', c.E('app.back()') is True and not c.vis('cities') and c.vis('opt')); c.g.click('#city-open'); c.w(300)
+        c.g.click(f'#city-list [data-city="{two["slug"]}"] > button'); become(two['slug'])
+        check('picked by hand: the other city', c.E('CITYAUTO') is False and two['name'] in c.E("$('version').textContent"))
+        check('its search and streets load', c.E("Promise.all([offLoad('route'), offLoad('places')]).then(r => r.every(Boolean))"))
+        c.loc(*one['centre'][::-1]); c.w(1500); check('by hand: stays put when you are somewhere else', c.E('REGION.slug') == two['slug'])
+        c.g.goto(f"{URL}/?at={one['centre'][1]},{one['centre'][0]}"); become(two['slug'])     # opened again, still in the other city
+        c.E("history.replaceState(null, '', '/')")     # the place in the address would put you back there after each change of city
+        mid = c.E('map.getCenter().toArray()'); check('by hand: the map opens on the city, not its edge nearest you', all(abs(x - y) < 0.001 for x, y in zip(mid, two['centre'])), mid)
+        c.E("$('gear').click(); openOpt('data')"); c.w(300); c.g.click('#city-open'); c.g.click('#cities .set'); become(one['slug'])
+        check('back to Auto: the city you are in', c.E('CITYAUTO') is True)
+        la1, lo1 = one['centre'][::-1]; c.loc(la1, lo1); c.w(300)
+        c.E("S.to = {name: 'x', lat: 0, lon: 0}"); c.loc(*two['centre'][::-1]); c.w(1500); check('Auto: not in the middle of a trip', c.E('REGION.slug') == one['slug'])
+        c.E('S.to = null'); c.loc(0, 0); c.w(1000); check('Auto: in none of them, stays on the last one', c.E('REGION.slug') == one['slug'])
+        c.loc(*two['centre'][::-1]); become(two['slug']); check('Auto: changes when you are in another city', c.E('CITYAUTO') is True)
+        check('no errors changing city', not c.errs, c.errs[:3])
+    c.close()
+    # the very first time: the welcome card
+    b = Page(p, theme='dark', fresh=True); b.w(500)
+    check('first time: asks to download the map', b.vis('welcome') and b.region['name'] in b.E("$('welcome').textContent"))
+    check('no tips before there is a map', not b.vis('help')); b.shot('welcome')
+    b.g.click('#wel-city'); b.w(300); check('another city, from the welcome card, on top of it', b.vis('cities') and b.E("!!document.elementFromPoint(innerWidth / 2, innerHeight / 2).closest('#cities')")); b.E('app.back()'); check('back to the welcome card', b.vis('welcome') and not b.vis('cities')); b.close()
+    # maps that aren't on the phone yet, with a phone that says so
+    f = Page(p); f.E("""(() => { const at = REGION.centre; const far = [at[0] + 20, at[1]]; const more = (slug, name, centre, o) => ({ slug, name, country: 'GB', centre, bbox: [centre[0] - .2, centre[1] - .1, centre[0] + .2, centre[1] + .1], bytes: 42e6, built: '20270102-0000', ...o });
+      window.L = [{ ...REGION, bbox: [at[0] - .1, at[1] - .1, at[0] + .1, at[1] + .1], have: true, inUse: true, here: 90e6, stamp: '20270101-0000' }, more('neartown', 'Neartown', [at[0] + .9, at[1]]), more('fartown', 'Fårtown', far), more('oldtown', 'Oldtown', [far[0], far[1] - 1], { have: true, here: 40e6, stamp: '20260101-0000', newer: true })]; window.did = [];
+      const set = (s, o) => Object.assign(L.find((c) => c.slug === s), o);
+      N.cities = () => JSON.stringify(L); N.citiesCheck = () => did.push('check'); N.cityGet = (s) => { did.push('get ' + s); set(s, { busy: true, got: 21e6, size: 42e6 }); }; N.dataStop = () => { did.push('stop'); L.forEach((c) => { c.busy = false; }); };
+      N.cityDelete = (s) => { did.push('delete ' + s); set(s, { have: false }); return true; }; N.city = (s, a) => did.push(`city ${s} ${a}`); N.dataGet = () => did.push('dataGet'); citiesNow(); })()""")
+    row = lambda s: f.E("document.querySelector('#city-list [data-city=%s]').textContent" % s); heads = lambda: f.E("[...document.querySelectorAll('#city-list .month')].map(x => x.textContent)")
+    f.loc(f.region['centre'][1], f.region['centre'][0]); f.w(300); f.E('openCities()'); f.w(300); check('Cities: asks for the latest list', f.E('did') == ['check'])
+    check('Cities: here, near you, and the rest', heads() == ['On this phone', 'Near you', 'More cities'], heads()); check('Cities: how big each is', '42 MB' in row('neartown') and 'United Kingdom' in row('neartown'), row('neartown')); f.shot('cities-get')
+    f.g.fill('#city-find', 'fartown'); check('Cities: accents or not', f.E("document.querySelectorAll('#city-list [data-city]').length") == 1); f.g.fill('#city-find', '')
+    f.g.click('#city-list [data-city=neartown] .ride-gpx'); f.w(500); check('Cities: downloads one to have ready, staying where you are', f.E('did').count('get neartown') == 1 and not any(x.startswith('city ') for x in f.E('did')) and '50%' in row('neartown'), (f.E('did'), row('neartown')))
+    f.g.click('#city-list [data-city=neartown] .ride-gpx'); f.w(500); check('Cities: and stops', 'stop' in f.E('did') and 'Downloading' not in row('neartown'))
+    check('Cities: the one in use has no Delete', 'Delete' not in row(f.region['slug']) and 'In use' in row(f.region['slug']), row(f.region['slug'])); check('Cities: a newer map', 'Update' in row('oldtown'))
+    f.g.click('#city-list [data-city=oldtown] .ride-gpx:last-child'); f.w(200); check('Cities: Delete asks first', 'Sure?' in row('oldtown') and 'delete oldtown' not in f.E('did')); f.g.click('#city-list [data-city=oldtown] .ride-gpx:last-child'); f.w(300)
+    check('Cities: deleted, and still on offer', 'delete oldtown' in f.E('did') and 'Download' in row('oldtown'), row('oldtown')); f.E('app.back()'); check('Cities: back', not f.vis('cities'))
+    to = lambda s: f.loc(*f.E("L.find((c) => c.slug === '%s').centre" % s)[::-1])
+    f.E('did.length = 0; autoAt = 0'); to('neartown'); f.w(500); check('somewhere new: offers its map', f.vis('arrive') and 'Neartown' in f.E("$('arrive').textContent") and '42 MB' in f.E("$('arrive').textContent") and not f.E('did')); f.shot('arrive')
+    f.E('app.back()'); f.E('autoAt = 0'); to('neartown'); f.w(500); check('somewhere new: not now, and it leaves it', not f.vis('arrive') and not f.E('did'), f.E('did'))
+    f.E("S.to = {name: 'x', lat: 0, lon: 0}; autoAt = 0"); to('fartown'); f.w(500); check('somewhere new: not in the middle of a trip', not f.vis('arrive')); f.E('S.to = null; autoAt = 0'); to('fartown'); f.w(500)
+    f.g.click('#arrive-yes'); f.w(200); check('somewhere new: download it and change to it', f.E('did') == ['city fartown true', 'dataGet'], f.E('did')); check('no errors with cities', not f.errs, f.errs[:3]); f.close()
+
+
 def options(p):
     """settings where they're used, and lite mode with battery saver: on by itself, and off when you say so"""
     a = Page(p, theme='auto'); row = lambda k: a.E(f"document.querySelector('#settings [data-opt=\"{k}\"] em').textContent")
@@ -314,6 +370,7 @@ with sync_playwright() as p:
     if '--learning' in sys.argv: learning(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--marks' in sys.argv: walks_and_marks(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--guiding' in sys.argv: guiding(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
+    if '--cities' in sys.argv: cities(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     if '--options' in sys.argv: options(p); print(f'{bad} failed' if bad else 'all good'); sys.exit(1 if bad else 0)
     repeats(p)
     if not ONLY: options(p); guiding(p); walks_and_marks(p); learning(p)
@@ -393,36 +450,7 @@ with sync_playwright() as p:
     a.E("app.back()"); check('back: settings, then you, then the map', a.vis('you') and not a.vis('settings')); a.E("app.back()"); check('and the map', not a.vis('you'))
     check('no errors along the way', not a.errs, a.errs[:3]); check('nothing fetched from anywhere else', not a.outside, a.outside[:3])
     a.close()
-    # changing city, by hand and by where you are (with more than one city built)
-    c = Page(p); names = c.E('CITIES.map(x => x.name)')
-    if len(names) > 1:
-        ready = "document.body.classList.contains('map-ready') && REGION.slug === '%s'"
-        def become(slug): c.g.wait_for_function(ready % slug, timeout=30000); c.w(2000)
-        one, two = c.E('CITIES.slice(0, 2)')
-        c.E("$('gear').click(); openOpt('data')"); c.w(400)
-        check('settings: Auto and every city', c.E("[...$('city').children].map(b => b.textContent)") == ['Auto'] + names, c.E("$('city-text').textContent"))
-        check('starts on Auto', c.E("$('city').querySelector('.on').textContent") == 'Auto')
-        c.E("$('city').scrollIntoView({block: 'center'})"); c.shot('city')
-        c.g.click(f'#city button:has-text("{two["name"]}")'); become(two['slug'])
-        check('picked by hand: the other city', c.E('CITYAUTO') is False and two['name'] in c.E("$('version').textContent"))
-        check('its search and streets load', c.E("Promise.all([offLoad('route'), offLoad('places')]).then(r => r.every(Boolean))"))
-        c.loc(*one['centre'][::-1]); c.w(1500); check('by hand: stays put when you are somewhere else', c.E('REGION.slug') == two['slug'])
-        c.g.goto(f"{URL}/?at={one['centre'][1]},{one['centre'][0]}"); become(two['slug'])     # opened again, still in the other city
-        c.E("history.replaceState(null, '', '/')")     # the place in the address would put you back there after each change of city
-        mid = c.E('map.getCenter().toArray()'); check('by hand: the map opens on the city, not its edge nearest you', all(abs(x - y) < 0.001 for x, y in zip(mid, two['centre'])), mid)
-        c.E("$('gear').click(); openOpt('data')"); c.w(300); c.g.click('#city button:has-text("Auto")'); become(one['slug'])
-        check('back to Auto: the city you are in', c.E('CITYAUTO') is True)
-        la1, lo1 = one['centre'][::-1]; c.loc(la1, lo1); c.w(300)
-        c.E("S.to = {name: 'x', lat: 0, lon: 0}"); c.loc(*two['centre'][::-1]); c.w(1500); check('Auto: not in the middle of a trip', c.E('REGION.slug') == one['slug'])
-        c.E('S.to = null'); c.loc(0, 0); c.w(1000); check('Auto: in none of them, stays on the last one', c.E('REGION.slug') == one['slug'])
-        c.loc(*two['centre'][::-1]); become(two['slug']); check('Auto: changes when you are in another city', c.E('CITYAUTO') is True)
-        check('no errors changing city', not c.errs, c.errs[:3])
-    c.close()
-    # the very first time: the welcome card
-    b = Page(p, theme='dark', fresh=True); b.w(500)
-    check('first time: asks to download the map', b.vis('welcome') and b.region['name'] in b.E("$('welcome').textContent"))
-    check('no tips before there is a map', not b.vis('help')); b.shot('welcome')
-    b.E("window.chip = $('wel-city').children[0]"); b.w(3500); check('the city buttons stay as the card refreshes', b.E("chip.isConnected && chip === $('wel-city').children[0]")); b.close()
+    cities(p)
     # with a map, the first time: the basics, once
     h = Page(p, helped=False); h.w(1000); check('first time with a map: the basics', h.vis('help')); h.shot('basics')
     h.g.click('#help-ok'); h.g.reload(); h.g.wait_for_function("document.body.classList.contains('map-ready')"); h.w(2500)

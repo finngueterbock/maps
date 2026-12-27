@@ -1,0 +1,14 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Edinburgh",
+  "slug": "edinburgh",
+  "country": "GB",
+  "extract": "https://download.geofabrik.de/europe/united-kingdom/scotland-latest.osm.pbf",
+  "_bbox": "South Queensferry to Musselburgh and Tranent.",
+  "bbox": [-3.45, 55.84, -2.95, 56.02],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "left",
+  "official_routes": "Quiet Route|Edinburgh Cycleways",
+  "tiles_maxzoom": 15
+}

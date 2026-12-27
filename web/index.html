@@ -249,7 +249,7 @@
     <label class="set"><span>Floating map<small>While guiding, swipe home and the map carries on in a small window</small></span><input type="checkbox" id="float"></label>
   </section>
   <section class="opt-part" id="opt-data">
-    <div class="set col"><span>City<small id="city-text"></small></span><div class="row chips" id="city" role="radiogroup" aria-label="City"></div></div>
+    <div class="set"><span>City<small id="city-text"></small></span><button type="button" id="city-open" class="pill ghost">Change</button></div>
     <div class="set"><span>Map data<small id="data-text"></small></span><button type="button" id="data-get" class="pill ghost">Check</button></div>
   </section>
   <section class="opt-part" id="opt-server">
@@ -337,9 +337,24 @@
   <img src="/icon.png" alt="" class="wel-icon" width="72" height="72">
   <h2 class="title">maps for <span id="wel-name"></span></h2>
   <p class="lede" id="wel-text"></p>
-  <div class="row chips" id="wel-city" role="radiogroup" aria-label="City"></div>
   <div class="wel-track" hidden><i id="wel-bar"></i></div>
   <button type="button" id="wel-get" class="pill go big">Download the map</button>
+  <button type="button" id="wel-city" class="pill ghost">Another city</button>
+</section>
+<!-- the cities: which one's in use, the maps on the phone, and all the others there are -->
+<section id="cities" class="panel" hidden>
+  <div class="find-head"><button type="button" id="cities-back" class="round flat" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button><h2 class="title">Cities</h2></div>
+  <label class="set"><span>Pick by where I am<small>Changes when you're in another city, never during a trip</small></span><input type="checkbox" id="city-auto"></label>
+  <label class="end"><input id="city-find" type="search" placeholder="Find a city" aria-label="Find a city" autocomplete="off" spellcheck="false" maxlength="60"></label>
+  <ul id="city-list" class="plist"></ul>
+</section>
+<!-- somewhere new: its map isn't on the phone yet -->
+<section id="arrive" class="help" role="dialog" aria-modal="true" aria-labelledby="arrive-title" hidden>
+  <div class="glass help-card">
+    <h2 class="title" id="arrive-title"></h2>
+    <p class="lede" id="arrive-text"></p>
+    <div class="row"><button type="button" id="arrive-no" class="pill ghost">Not now</button><button type="button" id="arrive-yes" class="pill go">Download</button></div>
+  </div>
 </section>
 <!-- a phone and a computer: the code to scan, and on the phone, being asked before anything's sent (link.js, desk.js) -->
 <section id="link" class="help" role="dialog" aria-modal="true" aria-labelledby="link-title" hidden>

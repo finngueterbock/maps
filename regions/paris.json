@@ -1,0 +1,15 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Paris",
+  "slug": "paris",
+  "country": "FR",
+  "extract": "https://download.geofabrik.de/europe/france/ile-de-france-latest.osm.pbf",
+  "_bbox": "The city and the towns around it, La Défense to Montreuil.",
+  "bbox": [2.12, 48.76, 2.52, 48.97],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "right",
+  "official_routes": "Vélopolitain|VIF|REVe",
+  "tiles_maxzoom": 15,
+  "_official_routes": "Only the parts that are open: ones OpenStreetMap has as proposed don't count."
+}

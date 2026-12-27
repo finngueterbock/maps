@@ -1,0 +1,14 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Amsterdam",
+  "slug": "amsterdam",
+  "country": "NL",
+  "extract": "https://download.geofabrik.de/europe/netherlands/noord-holland-latest.osm.pbf",
+  "_bbox": "The city, Zaandam, Amstelveen and Schiphol. Bike paths are everywhere and well mapped, so no routes are singled out.",
+  "bbox": [4.72, 52.27, 5.05, 52.45],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "right",
+  "official_routes": "",
+  "tiles_maxzoom": 15
+}

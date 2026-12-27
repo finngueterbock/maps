@@ -1,0 +1,14 @@
+{
+  "_about": "One file per city in this folder, all of them in the one app. See docs/regions.md for how to pick an extract and a box.",
+  "name": "Copenhagen",
+  "slug": "copenhagen",
+  "country": "DK",
+  "extract": "https://download.geofabrik.de/europe/denmark-latest.osm.pbf",
+  "_bbox": "The city, Amager, and out to Ballerup and Lyngby.",
+  "bbox": [12.35, 55.57, 12.68, 55.82],
+  "language": "en",
+  "voice": "en-GB",
+  "drives_on": "right",
+  "official_routes": "Supercykelsti|^C\\d+$|Grønne Cykelruter",
+  "tiles_maxzoom": 15
+}

@@ -4,7 +4,7 @@ Three parts: a **pipeline** that turns OpenStreetMap into compact data files, a 
 
 ```mermaid
 flowchart TB
-  subgraph GitHub["GitHub Actions: the Release workflow"]
+  subgraph GitHub["GitHub Actions: Cities (the maps) and Release (the app)"]
     direction LR
     osm[OpenStreetMap extract] --> pipe[pipeline/build.py]
     dem[Terrain Tiles] --> pipe
@@ -14,8 +14,9 @@ flowchart TB
     pmt --> man
     and[android/ + web/] --> apk[maps.apk]
   end
-  GitHub -->|published as a release| rel[(Latest release)]
-  rel -->|data.json, then the files<br>that changed| data
+  dj -->|a release for each city,<br>and the list of them| maps[(Map releases,<br>cities.json)]
+  apk --> rel[(Latest release)]
+  maps -->|cities.json, data.json, then<br>the files that changed| data
   rel -->|version.json, maps.apk| upd
   subgraph Phone
     data[Data.java<br>files/data/] --> web[Web.java<br>serves the page and data]
@@ -31,7 +32,7 @@ flowchart TB
 
 [`pipeline/build.py`](../pipeline/build.py) runs these in order:
 
-1. **Read** ([`osm.py`](../pipeline/osm.py)): one pass over the extract with [pyosmium](https://osmcode.org/pyosmium/), collecting every way you can ride or walk along with the tags that matter (kind, surface, lanes, speed limit, one-way rules, lighting, bus lanes), plus cycle route relations, canals, parks, named places, addresses and bike share docks.
+1. **Read** ([`osm.py`](../pipeline/osm.py)): one pass over the extract with [pyosmium](https://osmcode.org/pyosmium/), collecting every way you can ride or walk along with the tags that matter (kind, surface, lanes, speed limit, one-way rules, lighting, bus lanes), plus cycle route relations (not the ones only proposed), canals, parks, named places, addresses and bike share docks. If the city publishes its own cycle network, [`networks.py`](../pipeline/networks.py) matches it to those streets and adds the lanes and routes OpenStreetMap doesn't have.
 2. **Heights** ([`terrain.py`](../pipeline/terrain.py)): [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) at zoom 12 for the region, cached in `.cache/terrain`.
 3. **Graph** ([`graph.py`](../pipeline/graph.py)): ways split at junctions into directed edges, each with its length, climb, bearing in and out, and the street it belongs to. Bridges and tunnels are kept level.
 4. **Costs** ([`costs.py`](../pipeline/costs.py)): the time and cost of every edge, by day and after dark, for riding and walking, from [`taste.json`](../taste.json) (see [routing.md](routing.md)). Also the junctions with traffic lights, and which junctions are on the main connected network, so a trip never starts on an island it can't leave.
@@ -71,7 +72,7 @@ The app never needs one. If you connect your own ([server.md](server.md)), [`ser
 
 - **[`MainActivity`](../android/app/src/main/java/maps/app/MainActivity.java)** holds a full-screen WebView with the page, and the bridge object the page calls as `N`: location, compass, voice, vibration, screen brightness and keeping awake, the floating window when you switch apps, launcher shortcuts, sharing, the data and updates. During a ride the WebView isn't told when the app goes out of sight: it would stop the page's timers after a minute, and guiding needs them with the screen off. The page is told instead (`away`), and leaves the map alone until you're back.
 - **[`Web`](../android/app/src/main/java/maps/app/Web.java)** serves the page to the WebView at `https://appassets.androidplatform.net/`, an address Android keeps for this that never reaches the network: the page from the app's assets, and `/data/...` from the downloaded files (with range requests, which PMTiles uses to read the tiles it needs).
-- **[`Data`](../android/app/src/main/java/maps/app/Data.java)** downloads the map data for the city in use from the latest release: `<city>-data.json` first, then only the files whose SHA-256 differs from the ones on the phone, picking up where it stopped if it's interrupted, into `files/data-next/<city>/`. Each city has its own folder, so changing back to one is quick. The new set goes into use when the app next opens. On first run it goes into use straight away.
+- **[`Data`](../android/app/src/main/java/maps/app/Data.java)** keeps the list of cities (`cities.json`, fetched at most once every ten minutes, with a copy built into the app) and downloads their maps, each from the release the list names: `<city>-data.json` first, then only the files whose SHA-256 differs from the ones on the phone, picking up where it stopped if it's interrupted, into `files/data-next/<city>/`. Each city has its own folder, so changing back to one is quick. The new set goes into use when the app next opens. On first run it goes into use straight away.
 - **[`RideService`](../android/app/src/main/java/maps/app/RideService.java)** is a foreground service that records a ride or walk with the screen off, a point a second, straight to a file in `files/rides/`.
 - **[`Fetch`](../android/app/src/main/java/maps/app/Fetch.java)** runs both kinds of download, the map data and the app's own updates, as Android jobs, so they carry on when you leave the app, with how far they've got in a notification. If the connection drops, a map download carries on from the same place when it's back. An update waits for a map download to finish before it installs.
 - **[`Updater`](../android/app/src/main/java/maps/app/Updater.java)** checks `version.json` in the latest release, downloads a newer `maps.apk`, checks its SHA-256, and installs it with Android's package installer when you leave the app (once you've allowed it to install apps). Never during a ride.

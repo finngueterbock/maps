@@ -1,5 +1,6 @@
 // Runs the phone's router (web/offline.js) in Node on a built data folder, and checks it plans, searches and makes loops.
 //   node test/router.mjs out/data/london [lat,lon lat,lon]
+//   node test/router.mjs out/data/london --basics          only that it plans, searches and makes a loop: before a city's published
 // With no points it picks two places from the search index, so it works for any region.
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -23,7 +24,7 @@ let r = await call('loadRoute', blob('route')); check(r.out.edges > 0, `route pa
 r = await call('loadPlaces', blob('places')); check(r.out.rows > 0, `places pack: ${r.out.rows} rows, ${r.ms} ms`);
 
 let a; let b;
-if (process.argv[3]) { a = process.argv[3].split(',').map(Number); b = process.argv[4].split(',').map(Number); }
+if (process.argv[3] && !process.argv[3].startsWith('--')) { a = process.argv[3].split(',').map(Number); b = process.argv[4].split(',').map(Number); }
 else {
   const region = JSON.parse(readFileSync(join(dir, 'region.json'))); const [lo, la] = region.centre;
   // "station" in a few languages, so it finds something wherever the region is
@@ -46,6 +47,7 @@ check(r.out.options && r.out.options[0].stops.length === 1, `plan with a stop: $
 r = await call('loop', { a, mins: 30, mode: 'cycle' });
 check(r.out.options && r.out.options.length > 0, `round trip 30 min: ${r.ms} ms, ${r.out.options ? r.out.options.map((x) => `${x.name} ${Math.round(x.secs / 60)} min`).join(' | ') : r.out.error}`);
 r = await call('near', a); check(typeof r.out.name === 'string' && r.out.name.length > 0, `what's here: "${r.out.name}" (${r.ms} ms)`);
+if (process.argv.includes('--basics')) { console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0); }     // enough to know a city's map works; the rest looks closely at one trip
 const plan = (await call('plan', { a, b, mode: 'cycle' })).out.options[0];
 const track = new Int32Array(plan.line.flatMap(([lo, la]) => [Math.round(la * 1e6), Math.round(lo * 1e6)]));
 r = await call('visit', track); check(r.out.metres > 0, `a ride along it: ${(r.out.metres / 1000).toFixed(1)} km of new streets, ${r.ms} ms`);

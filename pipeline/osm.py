@@ -83,6 +83,15 @@ def is_bus(t):
     return False
 
 
+# a route that's only planned, or gone, isn't one to send anyone along
+NOT_YET = re.compile(r'\b(proposed|under (construction|development)|disused|removed)\b', re.I)
+
+
+def is_route(t):
+    if t.get('type') != 'route' or t.get('route') != 'bicycle' or t.get('state') in ('proposed', 'disused', 'abandoned', 'removed', 'construction'): return False
+    return not any(NOT_YET.search(t.get(k) or '') for k in ('name', 'ref'))
+
+
 def centre(pts):
     p = pts[:-1] if len(pts) > 3 and pts[0] == pts[-1] else pts
     return tuple(np.mean(p, 0))
@@ -92,7 +101,7 @@ class Read:
     """Everything kept from the extract. ways: (id, node ids, [(lat, lon)], what the way is like...)."""
 
     def __init__(self, pbf, official='', drives_on='left'):
-        self.drives_on = drives_on
+        self.drives_on = drives_on; self.made = 0     # the number of the last point put in (they count down from 0)
         import shapely
         self.ways = []; self.nodeflags = {}; self.cycle_route = set(); self.official = set(); self.bus = set(); self.round = set()
         self.wtag = {}; self.canals = []; self.parks = []; self.rows = []; self.streets = collections.defaultdict(list); self.hoods = []
@@ -129,7 +138,7 @@ class Read:
                     if p: self.place(dict(t), *np.mean(p, 0))
             elif o.is_relation():
                 t = o.tags
-                if t.get('type') == 'route' and t.get('route') == 'bicycle':
+                if is_route(t):
                     ids = [m.ref for m in o.members if m.type == 'w']
                     self.cycle_route.update(ids)
                     text = ' '.join(t.get(k) or '' for k in ('ref', 'name', 'network', 'cycle_network', 'network:name'))
@@ -144,7 +153,7 @@ class Read:
                            {'no': 0, 'yes': 2, '24/7': 2, 'automatic': 2}.get(t.get('lit'), 1))
         c = kind(t)
         if not c or t.get('area') == 'yes' or len(p) < 2: return
-        acc = t.get('access'); bi = t.get('bicycle'); ft = t.get('foot'); no = ('no', 'private')
+        acc = t.get('access'); bi = t.get('bicycle'); ft = t.get('foot'); no = ('no', 'private', 'emergency')
         bike = (bi in ('yes', 'designated', 'permissive', 'destination')) or (bi not in ('no', 'private', 'dismount', 'use_sidepath') and acc not in no
                 and c not in ('footway', 'steps', 'pedestrian', 'busway') and not (c == 'path' and bi is None and ft == 'designated'))
         foot = (ft in ('yes', 'designated', 'permissive', 'destination')) or (ft not in no and acc not in no and not (c in ('trunk', 'busway') and ft is None and t.get('motorroad') == 'yes'))
@@ -155,11 +164,21 @@ class Read:
         contra = obi == 'no' or any(str(t.get(k, '')).startswith('opposite') for k in ('cycleway', 'cycleway:left', 'cycleway:right'))
         if obi == 'yes': ow, contra = True, False
         if rev: p = p[::-1]; ow = True
+        p = self.filled(p)
         L, R = lanes(t, 'left'), lanes(t, 'right')     # the lane going the way's own way, and the one coming back: here for driving on the left
         if self.drives_on == 'right': L, R = max(L, R) if ow and not contra else R, L     # on a one-way street both sides go the same way
         self.ways.append((o.id, p, CI[c], surface(t, c), maxspeed(t.get('maxspeed')), L, R if not ow or contra else 0, bike, foot, dis,
                           ow and not contra, t.get('lit') != 'no', t.get('segregated') == 'yes', t.get('name') or t.get('ref') or '', t.get('ref') or '', ow,
                           t.get('bridge', 'no') != 'no' or t.get('tunnel', 'no') != 'no'))
+
+    def filled(self, p):
+        """With points put in along any very long straight, as the pack only has room for about 2 km between one and the next."""
+        out = p[:1]
+        for (n0, a, b), (n, c, d) in zip(p, p[1:]):
+            k = int(max(abs(c - a), abs(d - b)) / .02) + 1
+            for i in range(1, k): self.made -= 1; out.append((self.made, a + (c - a) * i / k, b + (d - b) * i / k))
+            out.append((n, c, d))
+        return out
 
     def place(self, t, la, lo):
         if t.get('amenity') == 'bicycle_rental': self.docks.append((round(float(lo), 6), round(float(la), 6)))

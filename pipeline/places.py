@@ -8,8 +8,12 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 
+# letters that aren't an a to z with an accent on, as people type them without (the same list is in web/offline.js)
+LETTERS = str.maketrans({'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'ø': 'o', 'ł': 'l', 'đ': 'd', 'ð': 'd', 'þ': 'th', 'ı': 'i'})
+
+
 def norm(t):
-    t = unicodedata.normalize('NFKD', t.lower()); t = re.sub(r"[’'`.]", '', ''.join(c for c in t if not unicodedata.combining(c)))
+    t = unicodedata.normalize('NFKD', t.lower().translate(LETTERS)); t = re.sub(r"[’'`.]", '', ''.join(c for c in t if not unicodedata.combining(c)))
     return re.sub(r'[^a-z0-9]+', ' ', t).strip()
 
 

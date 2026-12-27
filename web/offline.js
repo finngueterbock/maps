@@ -605,7 +605,9 @@ function learntIn(x) { const l = newLearnt(); const pairs = (m, a) => { for (con
 /* ---------- search ---------- */
 const ABBR = { rd: 'road', st: 'street', ave: 'avenue', av: 'avenue', ln: 'lane', gdns: 'gardens', gdn: 'gardens', pl: 'place', sq: 'square', cres: 'crescent', ct: 'court', dr: 'drive', gr: 'grove', gro: 'grove', tce: 'terrace', ter: 'terrace', pk: 'park', cl: 'close', hl: 'hill', mt: 'mount', est: 'estate', wy: 'way', bdwy: 'broadway', stn: 'station' };
 const CARS = new Set(['Fuel', 'Car wash', 'Car repair', 'Car parts', 'Car dealer', 'Parking', 'Car rental', 'Motorcycle dealer', 'Charging station']);
-const norm = (t) => t.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’'`.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+// letters that aren't an a to z with an accent on, as people type them without (the same list is in pipeline/places.py)
+const LETTERS = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ð: 'd', þ: 'th', ı: 'i' };
+const norm = (t) => t.toLowerCase().replace(/[ßæœøłđðþı]/g, (c) => LETTERS[c]).normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[’'`.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 function loadPlaces(buf) {
   const { head, A } = unpack(buf); const dec = new TextDecoder();
   PL = { head, ...A, names: dec.decode(A.name).split('\n'), n: dec.decode(A.n).split('\n'), dn: head.detailsN, post: head.kinds.indexOf('Postcode') };

@@ -31,7 +31,7 @@ I built it because I wanted routes that match how I ride: quiet streets, decent 
 - [Desktop site](docs/desktop.md): your rides on a big screen, and longer routes sent to the phone by QR code. No account
 - [Your own server](docs/server.md), if you want it: live sync between phone and desktop, and map data learned from all your rides
 - Battery saver mode with a black screen, on its own switch or with the phone's
-- Several cities in one app: picked by where you are, or by hand in Settings
+- 16 cities, picked by where you are or by hand. Download one before a trip, delete it after. New ones appear without updating the app
 - Updates itself from GitHub releases
 
 ## Learning
@@ -46,7 +46,7 @@ It all happens on the phone. You can see what it's learned, reset it or turn it 
 
 ## Install
 
-Needs Android 13+. Download `maps.apk` from [the latest release](../../releases/latest), then download your city's map when the app asks. This build has Barcelona and London (about 210 MB). You only download the ones you use.
+Needs Android 13+. Download `maps.apk` from [the latest release](../../releases/latest), then download your city's map when the app asks. There are 16: Amsterdam, Barcelona, Berlin, Birmingham, Bristol and Bath, Cambridge, Cardiff, Copenhagen, Dublin, Edinburgh, Glasgow, Leeds and Bradford, London, Manchester, Oxford and Paris. You only download the ones you use, 25 to 250 MB each.
 
 ## Build it for your city
 
@@ -56,15 +56,15 @@ Needs Android 13+. Download `maps.apk` from [the latest release](../../releases/
    tools/make-key.sh YOU/maps
    ```
    It saves the key to `~/maps-release.jks` and adds it to your repo's secrets. Back it up: without it, installed apps can't update.
-3. Add your city as a file in `regions/` (copy one that's there, and delete any you don't want). Set `name`, `slug` and `extract` (a `.osm.pbf` link from [Geofabrik](https://download.geofabrik.de)), plus `bbox` if the extract is much bigger than you need. Set `drives_on` to the side traffic drives on. `official_routes` in `london.json` is only for London: use `""` elsewhere.
-4. Run the **Release** workflow from the Actions tab. London takes about 5 minutes.
+3. Add your city as a file in `regions/` (copy one that's there, and delete any you don't want). Set `name`, `slug` and `extract` (a `.osm.pbf` link from [Geofabrik](https://download.geofabrik.de)), plus `bbox` if the extract is much bigger than you need. Set `drives_on` to the side traffic drives on. `official_routes` is different for each city: use `""` if you're not sure.
+4. From the Actions tab, run the **Cities** workflow, which makes the maps, then **Release**, which makes the app. A big city takes about 5 minutes.
 5. Install `maps.apk` from your fork's releases.
 
 More detail in [setup](docs/setup.md) and [regions](docs/regions.md).
 
 ## Change the routing
 
-Edit `taste.json` and run Release again. The `dials` set how much each type of road is avoided; higher means avoid it more. For example, `main` is main roads, `quiet` is residential streets and `turn` is the penalty per turn.
+Edit `taste.json` and run Cities again. The `dials` set how much each type of road is avoided; higher means avoid it more. For example, `main` is main roads, `quiet` is residential streets and `turn` is the penalty per turn.
 
 It also has riding speeds, traffic light waits, and penalties for hills, gravel and unlit paths. See [routing](docs/routing.md).
 
