@@ -5,7 +5,7 @@ Every street segment gets two numbers when the data is built:
 - **its time**: how long it takes to ride, from its length, its kind, the climb, the surface, and the junctions and crossings along it;
 - **its cost**: its time, made bigger by how much that kind of street puts you off, plus extra for things you'd rather avoid.
 
-The router on the phone finds the way with the lowest total cost (an A\* search over the street network, with a cost for each turn too). The fastest option uses the time alone, and the shortest the distance. "Another way" options make the streets already used a little dearer each time and search again, so they go a genuinely different way.
+The router on the phone finds the way with the lowest total cost (an A\* search over the street network, with a cost for each turn too). The fastest option uses the time alone, and the shortest the distance. "Another way" options make the streets already used a little dearer each time and search again, so they go a genuinely different way. Each short piece of one (up to 15% of the trip, 1.5 km at most) still has to be the best way between its own two ends, so it can't leave a good cycle route for the main road beside it just to be different.
 
 All the numbers come from [`taste.json`](../taste.json). The ones in this repo started as one rider's settings, worked out from a few hundred of their rides in London: someone on a fixed-gear bike who'd go a few minutes out of their way for quiet streets and proper bike lanes, and would rather not be on main roads with buses. Change them to suit you, then run the Release workflow (the costs are worked out when the data is built).
 
